@@ -1,10 +1,6 @@
 import os
 import pyrebase
-from dotenv import load_dotenv
+from vault import firebase_config
 
-firebase_config = {
-    "apiKey": os.getenv("FIREBASE_API_KEY"),
-    "authDomain": os.getenv("FIREBASE_AUTH_DOMAIN"),
-    "databaseURL": os.getenv("FIREBASE_DATABASE_URL"),
-    "storageBucket": os.getenv("FIREBASE_STORAGE_BUCKET"),
-}
+firebase = pyrebase.initialize_app(firebase_config)
+db = firebase.database()
