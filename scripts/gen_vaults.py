@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 Path("src").mkdir(exist_ok=True)
-Path("src/vault.py").write_text(f'''
+Path("src/fvault.py").write_text(f'''
 firebase_config = {{
     "apiKey": "{os.getenv("FIREBASE_API_KEY", "")}",
     "authDomain": "{os.getenv("FIREBASE_AUTH_DOMAIN", "")}",
@@ -15,7 +15,7 @@ firebase_config = {{
 '''.lstrip())
 
 Path("ld2410c").mkdir(exist_ok=True)
-Path("ld2410c/vault.py").write_text(f'''
+Path("ld2410c/lvault.py").write_text(f'''
 FIREBASE_API_KEY = "{os.getenv("FIREBASE_API_KEY", "")}"
 WIFI_SSID = "{os.getenv("WIFI_SSID", "")}"
 WIFI_PASSWORD = "{os.getenv("WIFI_PASSWORD", "")}"

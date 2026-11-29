@@ -9,7 +9,8 @@ env/
 
 # Environments / secrets
 .env
-vault.py
+fvault.py
+lvault.py
 
 # Tool caches
 .mypy_cache/
