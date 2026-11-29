@@ -1,5 +1,7 @@
-.PHONY: run apk install install32 vaults
+.PHONY: setup vaults run apk install install32
 
+setup:
+	uv run scripts/env_eskeleton.py
 vaults:
 	uv run scripts/gen_vaults.py
 run:
