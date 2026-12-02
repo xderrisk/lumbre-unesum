@@ -1,6 +1,7 @@
 .PHONY: setup setup-ld2410c vaults run run-android apk install install32 ldrun
 
 setup:
+	uv sync
 	uv run scripts/env_eskeleton.py
 setup-ld2410c:
 	uv run mpremote mip install github:melastmohican/micropython-ld2410

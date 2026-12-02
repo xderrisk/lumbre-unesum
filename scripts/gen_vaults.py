@@ -1,24 +1,33 @@
+import json
 import os
 from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
 
-Path("src").mkdir(exist_ok=True)
-Path("src/fvault.py").write_text(f'''
-firebase_config = {{
-    "apiKey": "{os.getenv("FIREBASE_API_KEY", "")}",
-    "authDomain": "{os.getenv("FIREBASE_AUTH_DOMAIN", "")}",
-    "databaseURL": "{os.getenv("FIREBASE_DATABASE_URL", "")}",
-    "storageBucket": "{os.getenv("FIREBASE_STORAGE_BUCKET", "")}",
-}}
-'''.lstrip())
+flet_vault = {
+    "firebase": {
+        "apiKey": os.getenv("FIREBASE_API_KEY", ""),
+        "authDomain": os.getenv("FIREBASE_AUTH_DOMAIN", ""),
+        "databaseURL": os.getenv("FIREBASE_DATABASE_URL", ""),
+        "storageBucket": os.getenv("FIREBASE_STORAGE_BUCKET", ""),
+    },
+}
+Path("src/assets/vault.json").write_text(
+    json.dumps(flet_vault, indent=2, ensure_ascii=False)
+)
 
-Path("ld2410c").mkdir(exist_ok=True)
-Path("ld2410c/lvault.py").write_text(f'''
-FIREBASE_API_KEY = "{os.getenv("FIREBASE_API_KEY", "")}"
-WIFI_SSID = "{os.getenv("WIFI_SSID", "")}"
-WIFI_PASSWORD = "{os.getenv("WIFI_PASSWORD", "")}"
-'''.lstrip())
+ld_vault = {
+    "firebase": {
+        "apiKey": os.getenv("FIREBASE_API_KEY", ""),
+    },
+    "wifi": {
+        "ssid": os.getenv("WIFI_SSID", ""),
+        "password": os.getenv("WIFI_PASSWORD", ""),
+    },
+}
+Path("ld2410c/vault.json").write_text(
+    json.dumps(ld_vault, indent=2, ensure_ascii=False)
+)
 
 print("Vaults generated")
