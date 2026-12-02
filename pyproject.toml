@@ -14,6 +14,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "esptool>=5.7.0",
     "flet-cli>=1.1.4",
     "flet-desktop>=1.1.4",
     "flet-web>=1.1.4",
@@ -21,6 +22,7 @@ dev = [
     # pytest, pytest-asyncio and the screenshot-comparison dependencies.
     "flet[test]>=1.1.4",
     "micropython-esp32-stubs>=1.29.0.post1",
+    "mpremote>=1.29.0",
 ]
 
 [tool.pytest.ini_options]

@@ -1,5 +1,57 @@
-# LumbreUnesum app
+# Lumbre Unesum
 
+## Setup project
+
+### Requeriments
+* uv
+* make
+* git
+
+### Setup enviroment
+Clone the repo
+```bash
+
+```
+Setup flet project
+```bash
+make setup
+```
+On .env write credentials and execute
+```bash
+make vaults
+```
+
+### Setup hlk-ld2410c with esp-32s
+burn generic firmware to esp-32s
+```bash
+uvx esptool --port /dev/ttyUSB0 --baud 460800 write_flash 0x1000 ESP32_GENERIC.bin
+```
+upload library for ld2410c
+```bash
+make setup-ld2410c
+```
+Scheme conection
+```mermaid
+flowchart LR
+    subgraph ESP32S["ESP-32S"]
+        5V["5V"]
+        GND["GND"]
+        P17["GPIO17"]
+        P16["GPIO16"]
+    end
+
+    subgraph LD2410C["HLK-LD2410C"]
+        VCC["VCC"]
+        GND2["GND"]
+        RX["RX"]
+        TX["TX"]
+    end
+
+    5V --> VCC
+    GND --> GND2
+    P17 --> RX
+    P16 --> TX
+```
 ## Run the app
 
 ### uv
@@ -7,63 +59,18 @@
 Run as a desktop app:
 
 ```bash
-uv run flet run
+make run
 ```
 
-Run as a web app:
-
+Run live android
 ```bash
-uv run flet run --web
+make run-android
 ```
-
-For more details on running the app, refer to the [Getting Started Guide](https://flet.dev/docs/).
 
 ## Build the app
 
 ### Android
 
 ```bash
-flet build apk -v
+make apk
 ```
-
-For more details on building and signing `.apk` or `.aab`, refer to the [Android Packaging Guide](https://flet.dev/docs/publish/android/).
-
-### iOS
-
-```bash
-flet build ipa -v
-```
-
-For more details on building and signing `.ipa`, refer to the [iOS Packaging Guide](https://flet.dev/docs/publish/ios/).
-
-### macOS
-
-```bash
-flet build macos -v
-```
-
-For more details on building macOS package, refer to the [macOS Packaging Guide](https://flet.dev/docs/publish/macos/).
-
-### Linux
-
-```bash
-flet build linux -v
-```
-
-For more details on building Linux package, refer to the [Linux Packaging Guide](https://flet.dev/docs/publish/linux/).
-
-### Windows
-
-```bash
-flet build windows -v
-```
-
-For more details on building Windows package, refer to the [Windows Packaging Guide](https://flet.dev/docs/publish/windows/).
-
-### Web
-
-```bash
-flet build web -v
-```
-
-For more details on building Web app, refer to the [Web Packaging Guide](https://flet.dev/docs/publish/web/).
