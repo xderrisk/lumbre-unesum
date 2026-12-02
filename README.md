@@ -10,7 +10,7 @@
 ### Setup enviroment
 Clone the repo
 ```bash
-
+git clone https://github.com/xderrisk/lumbre-unesum.git
 ```
 Setup flet project
 ```bash
@@ -24,7 +24,7 @@ make vaults
 ### Setup hlk-ld2410c with esp-32s
 burn generic firmware to esp-32s
 ```bash
-uvx esptool --port /dev/ttyUSB0 --baud 460800 write_flash 0x1000 ESP32_GENERIC.bin
+uv run esptool --port /dev/ttyUSB0 --baud 460800 write_flash 0x1000 ESP32_GENERIC.bin
 ```
 upload library for ld2410c
 ```bash
