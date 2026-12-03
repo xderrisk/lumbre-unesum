@@ -1,6 +1,7 @@
 import flet as ft
 from pathlib import Path
 from functools import cache
+import asyncio
 import json
 import os
 import firebase
@@ -18,7 +19,7 @@ def load_locale(lang: str) -> dict[str, str]:
         return {}
 
 @cache
-def load_vault() -> Path:
+def load_vault() -> dict:
     path = get_assets_dir() / "vault.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -30,24 +31,6 @@ async def main(page: ft.Page):
     default = load_locale("en")
     t = default if lang == "en" else {**default, **load_locale(lang)}
 
-    vault_dir = load_vault()
-    f = firebase.connect_firebase(vault_dir)
-    sensor = f.child("sensors").get().val() or {}
-    resume = [
-        {"id": cam_id, "name": data.get("name"), "status": data.get("status")}
-        for cam_id, data in sensor.items()
-    ]
-    print(resume[0])
-
-    page.adaptive = True
-    page.appbar = ft.AppBar(
-        title=ft.Text(t["classroomStatusTitle"]),
-        actions=[
-            ft.IconButton(ft.Icons.INFO)
-        ],
-    )
-
-    n = 6
     def grid_extent(width: float | None) -> int:
         w = width or 0
         if w >= 1200:
@@ -59,20 +42,18 @@ async def main(page: ft.Page):
     classrooms_gridview = ft.GridView(
         max_extent=grid_extent(page.width),
         child_aspect_ratio=1.2,
-        controls=[
-            ft.Container(
-                bgcolor=ft.Colors.PRIMARY_CONTAINER,
-                border_radius=8,
-            )
-            for i in range(n)
-        ],
     )
 
     def on_resize(_):
         classrooms_gridview.max_extent = grid_extent(page.width)
         page.update()
 
+    page.adaptive = True
     page.on_resize = on_resize
+    page.appbar = ft.AppBar(
+        title=ft.Text(t["classroomStatusTitle"]),
+        actions=[ft.IconButton(ft.Icons.INFO)],
+    )
 
     page.add(
         ft.SafeArea(
@@ -85,6 +66,32 @@ async def main(page: ft.Page):
         )
     )
 
+    async def load_sensors():
+        try:
+            vault_data = load_vault()
+            resume = await asyncio.to_thread(firebase.fetch_sensors_sync, vault_data)
+            if resume:
+                classrooms_gridview.controls = [
+                    ft.Container(
+                        alignment=ft.Alignment.CENTER,
+                        bgcolor=ft.Colors.PRIMARY_CONTAINER,
+                        border_radius=8,
+                        padding=12,
+                        content=ft.Text(
+                            f"{item['name']}: {item['status']}",
+                            size=50,
+                            text_align= ft.TextAlign.CENTER
+                        ),
+                    )
+                    for item in resume
+                ]
+                page.update()
+        except Exception as exc:
+            print(f"error: {exc}")
+            page.add(ft.Text("Failed to establish connection"))
+            page.update()
+
+    page.run_task(load_sensors)
 
 if __name__ == "__main__":
     ft.run(main)
