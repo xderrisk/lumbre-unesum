@@ -3,6 +3,7 @@ from pathlib import Path
 from functools import cache
 import json
 import os
+import firebase
 
 def get_assets_dir() -> Path:
     default_assets_dir = Path(__file__).parent / "assets"
@@ -16,6 +17,11 @@ def load_locale(lang: str) -> dict[str, str]:
     except (OSError, json.JSONDecodeError):
         return {}
 
+@cache
+def load_vault() -> Path:
+    path = get_assets_dir() / "vault.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
 async def main(page: ft.Page):
     device_info = await page.get_device_info()
     locales = device_info.locales if device_info else []
@@ -23,6 +29,15 @@ async def main(page: ft.Page):
 
     default = load_locale("en")
     t = default if lang == "en" else {**default, **load_locale(lang)}
+
+    vault_dir = load_vault()
+    f = firebase.connect_firebase(vault_dir)
+    sensor = f.child("sensors").get().val() or {}
+    resume = [
+        {"id": cam_id, "name": data.get("name"), "status": data.get("status")}
+        for cam_id, data in sensor.items()
+    ]
+    print(resume[0])
 
     page.adaptive = True
     page.appbar = ft.AppBar(
