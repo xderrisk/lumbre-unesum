@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+ld2410.py
 
 # Virtual environments
 .venv/
