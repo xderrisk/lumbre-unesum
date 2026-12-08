@@ -17,10 +17,23 @@ async def connect_wifi(ssid, password):
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     wlan.disconnect()
-    print(f"Conecting to {ssid}...")
-    wlan.connect(ssid, password)
-    time.sleep(5)
-    print(wlan.isconnected())
+    while True:
+        if not wlan.isconnected():
+            print(f"Conecting to {ssid}...")
+            wlan.connect(ssid, password)
+
+            for _ in range(15):
+                if wlan.isconnected():
+                    break
+                await asyncio.sleep(1)
+
+            if wlan.isconnected():
+                print(f"Conected to {ssid}")
+            else:
+                print("Failed to connect. Retrying...")
+                continue
+
+        await asyncio.sleep(5)
 
 async def read_sensor():
     global status
@@ -45,11 +58,11 @@ async def main():
     vault = load_vault()
     ssid = vault["wifi"]["ssid"]
     password = vault["wifi"]["password"]
-    await connect_wifi(ssid, password)
 
+    wifi_task = asyncio.create_task(connect_wifi(ssid, password))
     sensor_task = asyncio.create_task(read_sensor())
     firebase_task = asyncio.create_task(upload_firebase())
-    await asyncio.gather(sensor_task, firebase_task)
+    await asyncio.gather(sensor_task, firebase_task, wifi_task)
 
 if __name__ == "__main__":
     asyncio.run(main())
