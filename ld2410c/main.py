@@ -1,12 +1,18 @@
+from machine import UART, Pin
+from ld2410 import LD2410
+import asyncio
 import json
 import network
 import time
+
+uart = UART(1, baudrate=256000, tx=Pin(16), rx=Pin(17))
+sensor = LD2410(uart)
 
 def load_vault():
     with open("vault.json") as f:
         return json.load(f)
 
-def connect_wifi(ssid, password):
+async def connect_wifi(ssid, password):
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     wlan.disconnect()
@@ -15,11 +21,22 @@ def connect_wifi(ssid, password):
     time.sleep(5)
     print(wlan.isconnected())
 
-def main():
+async def read_sensor():
+    while True:
+        uart.read()
+        data = sensor.read_presence()
+        if data:
+            print(data.target_state)
+        await asyncio.sleep(1)
+
+async def main():
     vault = load_vault()
     ssid = vault["wifi"]["ssid"]
     password = vault["wifi"]["password"]
-    connect_wifi(ssid, password)
+    await connect_wifi(ssid, password)
+
+    sensor_task= asyncio.create_task(read_sensor())
+    await asyncio.gather(sensor_task)
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
