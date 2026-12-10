@@ -1,8 +1,8 @@
 const { logger } = require("firebase-functions");
-const { onRequest } = require("firebase-functions/https");
-const { initializeApp } = require("firebase-admin/app");
+const { onRequest } = require("firebase-functions/v2/https");
+const admin = require("firebase-admin");
 
-initializeApp();
+admin.initializeApp();
 
 const DEVICE_PROVISION_SECRET =
   process.env.DEVICE_PROVISION_SECRET ||
