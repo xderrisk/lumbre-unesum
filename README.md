@@ -3,10 +3,8 @@
 ## Setup project
 
 ### Requeriments
-* uv
-* pnpm
-* firebase cli
-* make
+* mise
+* firebase
 * git
 
 ### Setup enviroment
@@ -16,11 +14,11 @@ git clone https://github.com/xderrisk/lumbre-unesum.git
 ```
 Setup flet project
 ```bash
-make setup
+mise run setup
 ```
 On .env write credentials and execute
 ```bash
-make vaults
+mise run vaults
 ```
 
 ### Setup hlk-ld2410c with esp-32s
@@ -30,7 +28,7 @@ uv run esptool --port /dev/ttyUSB0 --baud 460800 write_flash 0x1000 ESP32_GENERI
 ```
 upload library for ld2410c
 ```bash
-make setup-ld2410c
+mise run setup-ld2410c
 ```
 Scheme conection
 ```mermaid
@@ -61,12 +59,12 @@ flowchart LR
 Run as a desktop app:
 
 ```bash
-make run
+mise run run
 ```
 
 Run live android
 ```bash
-make run-android
+mise run run-android
 ```
 
 ## Build the app
@@ -74,5 +72,5 @@ make run-android
 ### Android
 
 ```bash
-make apk
+mise run apk
 ```

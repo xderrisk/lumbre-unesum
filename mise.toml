@@ -1,0 +1,45 @@
+[tools]
+node = "24"
+pnpm = "latest"
+python = "3.13"
+uv = "latest"
+
+[vars]
+RAW_URL = "https://raw.githubusercontent.com"
+LD2410C_REPO = "melastmohican/micropython-ld2410"
+LD2410C_SRC = "main/src/ld2410/ld2410.py"
+LD2410C_DRIVER = "{{vars.RAW_URL}}/{{vars.LD2410C_REPO}}/{{vars.LD2410C_SRC}}"
+
+[tasks.setup]
+run = """
+uv sync
+uv run scripts/env_eskeleton.py
+curl -fsSL -o ld2410c/ld2410.py {{vars.LD2410C_DRIVER}}
+"""
+
+[tasks.setup-ld2410c]
+run = "uv run mpremote mip install github:{{vars.LD2410C_REPO}}"
+
+[tasks.vaults]
+run = "uv run scripts/gen_vaults.py"
+
+[tasks.run]
+run = "uv run flet run"
+
+[tasks.run-android]
+run = "uv run flet run --android"
+
+[tasks.apk]
+run = "uv run flet build apk"
+
+[tasks.install]
+run = "adb install ./build/apk/lumbre-arm64-v8a.apk"
+
+[tasks.install32]
+run = "adb install ./build/apk/lumbre-armeabi-v7a.apk"
+
+[tasks.ldrun]
+run = "uv run mpremote cp -r ld2410c/* : + reset + repl"
+
+[tasks.deploy-functions]
+run = "firebase deploy --only functions"
