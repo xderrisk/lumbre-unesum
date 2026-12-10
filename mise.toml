@@ -41,5 +41,12 @@ run = "adb install ./build/apk/lumbre-armeabi-v7a.apk"
 [tasks.ldrun]
 run = "uv run mpremote cp -r ld2410c/* : + reset + repl"
 
+[tasks.functions-install]
+dir = "functions"
+run = "pnpm install"
+
+[tasks.firebase-use]
+run = "firebase use --add"
+
 [tasks.deploy-functions]
 run = "firebase deploy --only functions"
