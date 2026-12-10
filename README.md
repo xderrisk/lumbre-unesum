@@ -4,6 +4,8 @@
 
 ### Requeriments
 * uv
+* pnpm
+* firebase cli
 * make
 * git
 

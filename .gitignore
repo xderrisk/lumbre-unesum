@@ -3,6 +3,10 @@ __pycache__/
 *.py[cod]
 ld2410.py
 
+## Node
+node_modules/
+.firebaserc
+
 # Virtual environments
 .venv/
 venv/
