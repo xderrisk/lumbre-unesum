@@ -81,6 +81,6 @@ uv run mpremote exec "
 import network, ubinascii
 sta = network.WLAN(network.STA_IF)
 sta.active(True)
-print(ubinascii.hexlify(sta.config('mac')).decode())
+print(ubinascii.hexlify(sta.config('mac')).decode().upper())
 "
 """
