@@ -74,3 +74,13 @@ gcloud projects add-iam-policy-binding {{env.PROJECT_ID}} \
 --member="serviceAccount:{{env.COMPUTE_SA}}" \
 --role="roles/iam.serviceAccountTokenCreator"
 """
+
+[tasks.device-mac]
+run = """
+uv run mpremote exec "
+import network, ubinascii
+sta = network.WLAN(network.STA_IF)
+sta.active(True)
+print(ubinascii.hexlify(sta.config('mac')).decode())
+"
+"""
