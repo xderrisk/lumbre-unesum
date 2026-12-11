@@ -12,6 +12,7 @@ uart = UART(1, baudrate=256000, tx=Pin(16), rx=Pin(17))
 sensor = LD2410(uart)
 wlan = network.WLAN(network.STA_IF)
 presence = False
+last_presence = False
 id_token = ""
 expires_at = 0.0
 
@@ -134,7 +135,7 @@ async def read_sensor():
 
 
 async def upload_firebase(vault):
-    global id_token
+    global id_token, last_presence
     while not wlan.isconnected():
         await asyncio.sleep(1)
 
@@ -159,8 +160,10 @@ async def upload_firebase(vault):
                     print("Device not registered in the app")
                     await asyncio.sleep(20)
                     continue
-            upload(vault, presence)
-            print(f"uploaded presence={presence}")
+            if presence != last_presence:
+                upload(vault, presence)
+                last_presence = presence
+                print(f"uploaded presence={presence}")
         except Exception as exc:
             print(f"upload error: {exc}")
             id_token = ""
