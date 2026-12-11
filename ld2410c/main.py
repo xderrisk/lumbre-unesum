@@ -81,14 +81,6 @@ def authenticate(vault):
     return True
 
 
-def last_seen_ts(vault):
-    url = f"{vault['firebase']['databaseURL'].rstrip('/')}/sensors/device_{device_id()}.json"
-    status, data = request_json(urequests.get, url)
-    if status != 200 or not data or "last_seen" not in data:
-        raise RuntimeError(f"last_seen fetch {status}: {data}")
-    return data["last_seen"]
-
-
 def upload(vault, presence):
     url = (
         f"{vault['firebase']['databaseURL'].rstrip('/')}"
@@ -97,7 +89,7 @@ def upload(vault, presence):
     status, data = request_json(
         urequests.put,
         url,
-        {"presence": presence, "ts": last_seen_ts(vault)},
+        {"presence": presence, "ts": int(time.time() * 1000)},
     )
     if status != 200:
         raise RuntimeError(f"upload {status}: {data}")
