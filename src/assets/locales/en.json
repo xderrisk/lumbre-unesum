@@ -1,1 +1,13 @@
-{ "classroomStatusTitle": "Classroom Status" }
+{
+  "classroomStatusTitle": "Classroom Status",
+  "adminLoginTitle": "Admin Login",
+  "emailLabel": "Email",
+  "passwordLabel": "Password",
+  "cancel": "Cancel",
+  "login": "Login",
+  "loginSuccess": "Login successful",
+  "notAdmin": "You are not an administrator",
+  "addDeviceTitle": "Register device",
+  "deviceMacLabel": "Device MAC",
+  "register": "Register"
+}

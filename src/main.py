@@ -49,12 +49,56 @@ async def main(page: ft.Page):
         classrooms_gridview.max_extent = grid_extent(page.width)
         page.update()
 
+    async def load_sensors():
+        try:
+            vault_data = load_vault()
+            resume = await asyncio.to_thread(firebase.fetch_sensors_sync, vault_data)
+            controls: list[ft.Control] = []
+            for item in resume:
+                card: list[ft.Control] = [
+                    ft.Text(
+                        f"{item['name']}: {item['status']}",
+                        size=50,
+                        text_align=ft.TextAlign.CENTER,
+                    )
+                ]
+                user = dialogs.current_user["data"]
+                if user:
+                    card.append(
+                        ft.IconButton(
+                            ft.Icons.DELETE,
+                            on_click=lambda e, i=item: dialogs.delete_device(page, i["id"], load_sensors),
+                        )
+                    )
+                controls.append(
+                    ft.Container(
+                        alignment=ft.Alignment.CENTER,
+                        bgcolor=ft.Colors.PRIMARY_CONTAINER,
+                        border_radius=8,
+                        padding=12,
+                        content=ft.Column(
+                            card,
+                            alignment=ft.MainAxisAlignment.CENTER,
+                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                    )
+                )
+            classrooms_gridview.controls = controls
+            page.update()
+        except Exception as exc:
+            print(f"error: {exc}")
+            page.add(ft.Text("Failed to establish connection"))
+            page.update()
+
     page.adaptive = True
     page.on_resize = on_resize
     page.appbar = ft.AppBar(
         title=ft.Text(t["classroomStatusTitle"]),
         actions=[
-            ft.IconButton(ft.Icons.ADMIN_PANEL_SETTINGS, on_click=lambda e: dialogs.show_admin_dialog(page, load_vault())),
+            ft.IconButton(
+                ft.Icons.ADMIN_PANEL_SETTINGS,
+                on_click=lambda e: dialogs.show_admin_dialog(page, load_vault(), load_sensors, t),
+            ),
             ft.IconButton(ft.Icons.INFO),
         ],
     )
@@ -69,31 +113,6 @@ async def main(page: ft.Page):
             ),
         )
     )
-
-    async def load_sensors():
-        try:
-            vault_data = load_vault()
-            resume = await asyncio.to_thread(firebase.fetch_sensors_sync, vault_data)
-            if resume:
-                classrooms_gridview.controls = [
-                    ft.Container(
-                        alignment=ft.Alignment.CENTER,
-                        bgcolor=ft.Colors.PRIMARY_CONTAINER,
-                        border_radius=8,
-                        padding=12,
-                        content=ft.Text(
-                            f"{item['name']}: {item['status']}",
-                            size=50,
-                            text_align= ft.TextAlign.CENTER
-                        ),
-                    )
-                    for item in resume
-                ]
-                page.update()
-        except Exception as exc:
-            print(f"error: {exc}")
-            page.add(ft.Text("Failed to establish connection"))
-            page.update()
 
     page.run_task(load_sensors)
 

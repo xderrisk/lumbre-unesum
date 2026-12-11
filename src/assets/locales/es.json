@@ -1,1 +1,13 @@
-{ "classroomStatusTitle": "Estado de aulas" }
+{
+  "classroomStatusTitle": "Estado de aulas",
+  "adminLoginTitle": "Inicio de sesión de administrador",
+  "emailLabel": "Correo",
+  "passwordLabel": "Contraseña",
+  "cancel": "Cancelar",
+  "login": "Iniciar sesión",
+  "loginSuccess": "Sesión iniciada",
+  "notAdmin": "No eres administrador",
+  "addDeviceTitle": "Registrar dispositivo",
+  "deviceMacLabel": "MAC del dispositivo",
+  "register": "Registrar"
+}

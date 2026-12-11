@@ -21,7 +21,10 @@ curl -fsSL -o ld2410c/ld2410.py {{vars.LD2410C_DRIVER}}
 """
 
 [tasks.setup-ld2410c]
-run = "uv run mpremote mip install github:{{vars.LD2410C_REPO}}"
+run = """
+uv run mpremote mip install github:{{vars.LD2410C_REPO}}
+uv run mpremote mip install urequests
+"""
 
 [tasks.vaults]
 run = "uv run scripts/gen_vaults.py"

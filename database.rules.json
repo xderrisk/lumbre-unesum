@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "sensors": {
+      ".read": true
+    },
+    "device_data": {
+      ".read": true,
+      "$device_id": {
+        ".write": "auth.uid === $device_id && root.child('sensors').child($device_id).exists()"
+      }
+    },
+    "user_devices": {
+      "$user_uid": {
+        ".read": "auth.uid === $user_uid",
+        ".write": false
+      }
+    }
+  }
+}
