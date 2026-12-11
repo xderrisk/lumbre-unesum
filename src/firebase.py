@@ -1,19 +1,60 @@
-import json
-from pathlib import Path
 import pyrebase
+import requests
+
+BACKEND_URL = None
+
 
 def connect_firebase(vault_dir):
+    global BACKEND_URL
+    BACKEND_URL = vault_dir["backend"]["baseUrl"]
     return pyrebase.initialize_app(vault_dir["firebase"])
 
+
 def fetch_sensors_sync(vault_data: dict) -> list[dict]:
-    client = connect_firebase(vault_data).database()
-    raw = client.child("sensors").get().val() or {}
-    return [
-        {"id": sensor_id, "name": data.get("name"), "status": data.get("status")}
-        for sensor_id, data in raw.items()
-    ]
+    db = connect_firebase(vault_data).database()
+    sensors = db.child("sensors").get().val() or {}
+    device_data = db.child("device_data").get().val() or {}
+
+    result = []
+    for sensor_id, meta in sensors.items():
+        device_id = _mac(meta.get("device_id", ""))
+        if meta.get("blocked") or sensor_id != f"device_{device_id}":
+            continue
+        presence = (device_data.get(sensor_id) or {}).get("presence")
+        status = "Ocupado" if presence else "Libre"
+        result.append(
+            {
+                "id": sensor_id,
+                "name": meta.get("name", sensor_id),
+                "status": status,
+                "owner": meta.get("owner"),
+            }
+        )
+    return result
+
 
 def login(vault_data: dict, email: str, password: str) -> dict:
-    return connect_firebase(vault_data).auth().sign_in_with_email_and_password(
-        email, password
+    return connect_firebase(vault_data).auth().sign_in_with_email_and_password(email, password)
+
+
+def _mac(value: str) -> str:
+    chars = "".join(c for c in value.removeprefix("device_").upper() if c in "0123456789ABCDEF")
+    return ":".join(chars[i:i + 2] for i in range(0, len(chars), 2))
+
+
+def _post(path: str, payload: dict) -> dict:
+    r = requests.post(f"{BACKEND_URL}{path}", json=payload, timeout=10)
+    if not r.ok:
+        raise RuntimeError(f"{r.status_code}: {r.text}")
+    return r.json()
+
+
+def link_device(device_id: str, user: dict) -> dict:
+    return _post("/linkDevice", {"device_id": _mac(device_id), "user_id_token": user["idToken"]})
+
+
+def unlink_device(device_id: str, user: dict) -> dict:
+    return _post(
+        "/unlinkDevice",
+        {"device_id": _mac(device_id), "user_id_token": user["idToken"]},
     )

@@ -1,0 +1,137 @@
+Aquí tienes el contexto completo y estructurado de la lógica de negocio de tu proyecto, listo para pasárselo a otro agente (humano o IA) para que pueda entender el sistema y solucionar los problemas pendientes.
+
+---
+
+## 📋 Contexto del Proyecto: Lumbre Unesum
+
+### 🎯 Propósito
+Sistema IoT para monitorear la ocupación de aulas en la Universidad Estatal del Sur de Manabí (UNESUM). Cada aula tiene un sensor de presencia (HLK-LD2410C) conectado a un ESP32-S3, que envía datos a Firebase Realtime Database. Una app móvil/escritorio hecha en Flet (Python) muestra el estado de las aulas a cualquier persona (lectura pública) y permite a un administrador gestionar los dispositivos.
+
+### 🏗️ Arquitectura General
+
+```
+[ESP32 + LD2410C]  ──HTTPS──►  [Cloud Functions]  ──Admin SDK──►  [Firebase RTDB]  ◄──HTTPS──  [App Flet]
+       │                            (Node.js)                        │                        │
+       │                                                              │                        │
+       └── WiFi del usuario ─────────────────────────────────────────┘                        │
+                                                                                               │
+                                          [Firebase Auth] ◄───────────────────────────────────┘
+```
+
+### 🔑 Componentes y Responsabilidades
+
+| Componente | Tecnología | Responsabilidad |
+| :--- | :--- | :--- |
+| **ESP32** | MicroPython 1.29.0 | Leer sensor LD2410C, autenticarse con `deviceAuth`, escribir en `/device_data/<uid>` cada 10s, renovar `idToken` cada ~50 min |
+| **Cloud Functions** | Node.js 24 (pnpm) | Firmar Custom Tokens, vincular/eliminar dispositivos, gestionar claims de admin |
+| **App Flet** | Python 3.13 + pyrebase | Mostrar sensores (lectura pública), login de admin, vincular/eliminar dispositivos |
+| **Firebase RTDB** | Realtime Database | Almacenar metadatos de sensores y lecturas del sensor |
+| **Firebase Auth** | Email/Password | Autenticar usuarios (admin) y dispositivos (Custom Tokens) |
+
+### 📊 Estructura de Datos en Firebase RTDB
+
+```
+sensors/
+  device_<MAC>/                 ← Ej: device_48:AF:F3:6A:8D:CC
+    device_id: "48:AF:F3:6A:8D:CC"
+    name: "Aula 104"
+    status: false
+    owner: "<uid_admin>"        ← Se asigna al vincular
+    blocked: false              ← Se pone true al eliminar
+    created_at: 1700000000000
+    last_seen: 1700000000000
+
+device_data/
+  device_<MAC>/
+    presence: true/false        ← Estado del sensor
+    ts: 1700000000000           ← Timestamp de la última lectura
+
+user_devices/
+  <uid_admin>/
+    device_<MAC>: true          ← Lista de dispositivos del admin
+```
+
+### 🔐 Modelo de Seguridad
+
+| Recurso | Lectura | Escritura |
+| :--- | :--- | :--- |
+| `sensors` | **Pública** (sin login) | Solo el dispositivo (`auth.uid === $device_id`) o admin (`auth.token.admin === true`) |
+| `device_data` | **Pública** (sin login) | Solo el dispositivo (`auth.uid === $device_id`) |
+| `user_devices` | Solo el propio usuario (`auth.uid === $user_uid`) | Nadie directo (solo Cloud Functions) |
+
+### 🔄 Flujos de Negocio
+
+**Flujo 1: Registro del dispositivo (ESP32)**
+1. ESP32 arranca, conecta a WiFi, sincroniza NTP (`ntptime.settime()`).
+2. Llama a `deviceAuth` con `{device_id: MAC, provision_secret: SECRET}`.
+3. `deviceAuth` verifica el secreto, crea `sensors/device_<MAC>` si no existe, y devuelve un `custom_token`.
+4. ESP32 intercambia el `custom_token` por un `idToken` en `identitytoolkit`.
+5. ESP32 escribe `{presence, ts}` en `/device_data/device_<MAC>` con `?auth=<idToken>`.
+6. Cada ~50 min, renueva el `idToken` con el `refreshToken`.
+
+**Flujo 2: Vinculación de dispositivo (Admin)**
+1. Admin hace login en la app Flet con email/password.
+2. El `idToken` del admin incluye el claim `admin: true` (asignado con `setAdminClaim`).
+3. Admin pulsa "+" e introduce la MAC del dispositivo.
+4. App Flet llama a `linkDevice` con `{device_id, user_id_token}`.
+5. `linkDevice` verifica `decodedToken.admin === true`, comprueba que `sensors/device_<MAC>` existe, y asigna `owner = uid_admin`.
+6. Escribe `user_devices/<uid_admin>/device_<MAC> = true`.
+
+**Flujo 3: Eliminación de dispositivo (Admin)**
+1. Admin pulsa "eliminar" en una tarjeta.
+2. App Flet llama a `unlinkDevice` con `{device_id, user_id_token, delete_data: true}`.
+3. `unlinkDevice` verifica `decodedToken.admin === true` y `meta.owner === uid_admin`.
+4. Borra `user_devices/<uid_admin>/device_<MAC>`, marca `sensors/device_<MAC>/blocked = true`, y opcionalmente borra `device_data/device_<MAC>`.
+5. El ESP32, al intentar renovar el token, recibe `403 Device is blocked` y deja de subir datos.
+
+**Flujo 4: Visualización (Cualquiera)**
+1. La app Flet lee `/sensors` y `/device_data` **sin login** (reglas públicas).
+2. Muestra una tarjeta por sensor con nombre y estado ("Ocupado"/"Libre").
+
+### ⚙️ Cloud Functions Desplegadas (us-central1)
+
+| Función | Propósito | Verificación de admin |
+| :--- | :--- | :--- |
+| `deviceAuth` | Firmar Custom Token para ESP32 | ❌ No (usa `provision_secret`) |
+| `linkDevice` | Vincular dispositivo a admin | ⚠️ **No implementada** (debería verificar `admin: true`) |
+| `unlinkDevice` | Eliminar dispositivo | ⚠️ **No implementada** (debería verificar `admin: true`) |
+| `setAdminClaim` | Asignar claim `admin: true` a un usuario | ❌ No (es una función administrativa temporal) |
+| `createUser` | Crear usuario en Firebase Auth | ❌ No (función administrativa temporal) |
+
+### 🛠️ Stack y Herramientas
+
+| Herramienta | Versión | Uso |
+| :--- | :--- | :--- |
+| Python | 3.13 | App Flet |
+| uv | latest | Gestión de dependencias Python |
+| Node.js | 24 | Cloud Functions |
+| pnpm | 12 | Gestión de dependencias Node |
+| Firebase CLI | 15.39.0 | Despliegue de Functions |
+| gcloud CLI | latest | Configuración de IAM y Cloud Run |
+| mise | latest | Orquestación de tareas (`mise run <task>`) |
+| MicroPython | 1.29.0 | Firmware del ESP32 |
+
+### 📁 Estructura del Repositorio
+
+```
+lumbre-unesum/
+├── functions/              # Cloud Functions (Node.js + pnpm)
+│   ├── index.js
+│   ├── package.json
+│   └── pnpm-lock.yaml
+├── src/                    # App Flet (Python)
+│   ├── main.py
+│   ├── firebase.py
+│   ├── dialogs.py
+│   └── assets/
+│       ├── vault.json      # Credenciales (gitignored)
+│       └── locales/
+├── ld2410c/                # Firmware ESP32 (MicroPython)
+│   ├── main.py
+│   ├── ld2410.py
+│   └── vault.json          # Credenciales del ESP32 (gitignored)
+├── firebase.json
+├── mise.toml
+├── pyproject.toml
+└── uv.lock
+```
