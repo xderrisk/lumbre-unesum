@@ -1,7 +1,13 @@
+import time
+
 import pyrebase
 import requests
 
 BACKEND_URL = None
+
+# The ESP32 only PUTs on presence changes, so a sensor counts as occupied
+# only while its last write is younger than this.
+STALE_MS = 30_000
 
 
 def connect_firebase(vault_dir):
@@ -20,8 +26,11 @@ def fetch_sensors_sync(vault_data: dict) -> list[dict]:
         device_id = _mac(meta.get("device_id", ""))
         if meta.get("blocked") or sensor_id != f"device_{device_id}":
             continue
-        presence = (device_data.get(sensor_id) or {}).get("presence")
-        status = "Ocupado" if presence else "Libre"
+        entry = device_data.get(sensor_id) or {}
+        presence = entry.get("presence")
+        last_ts = entry.get("ts")
+        fresh = last_ts is not None and int(time.time() * 1000) - last_ts < STALE_MS
+        status = "Ocupado" if presence and fresh else "Libre"
         result.append(
             {
                 "id": sensor_id,

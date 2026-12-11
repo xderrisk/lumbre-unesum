@@ -96,6 +96,7 @@ async def connect_wifi(ssid, password):
     wlan.active(True)
     await asyncio.sleep(1)
     while True:
+        uart.read()
         if wlan.isconnected():
             await asyncio.sleep(5)
             continue
@@ -126,6 +127,7 @@ async def connect_wifi(ssid, password):
 
 async def read_sensor():
     global presence
+
     while True:
         try:
             presence = sensor.read_presence().presence()
