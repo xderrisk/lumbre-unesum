@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import firebase
+import dialogs
 
 def get_assets_dir() -> Path:
     default_assets_dir = Path(__file__).parent / "assets"
@@ -52,7 +53,10 @@ async def main(page: ft.Page):
     page.on_resize = on_resize
     page.appbar = ft.AppBar(
         title=ft.Text(t["classroomStatusTitle"]),
-        actions=[ft.IconButton(ft.Icons.INFO)],
+        actions=[
+            ft.IconButton(ft.Icons.ADMIN_PANEL_SETTINGS, on_click=lambda e: dialogs.show_admin_dialog(page, load_vault())),
+            ft.IconButton(ft.Icons.INFO),
+        ],
     )
 
     page.add(
