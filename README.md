@@ -5,6 +5,7 @@
 ### Requeriments
 * mise
 * firebase
+* gcloud
 * git
 
 ### Setup enviroment

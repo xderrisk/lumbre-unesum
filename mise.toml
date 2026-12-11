@@ -4,6 +4,9 @@ pnpm = "latest"
 python = "3.13"
 uv = "latest"
 
+[env]
+_.file = ".env"
+
 [vars]
 RAW_URL = "https://raw.githubusercontent.com"
 LD2410C_REPO = "melastmohican/micropython-ld2410"
@@ -50,3 +53,24 @@ run = "firebase use --add"
 
 [tasks.deploy-functions]
 run = "firebase deploy --only functions"
+
+[tasks.set-provision-secret]
+run = "firebase functions:secrets:set DEVICE_PROVISION_SECRET"
+
+[tasks.gcloud-functions-public]
+run = """
+for svc in deviceauth linkdevice unlinkdevice; do
+gcloud run services add-iam-policy-binding $svc \
+--member="allUsers" \
+--role="roles/run.invoker" \
+--region={{env.REGION}} \
+--project {{env.PROJECT_ID}}
+done
+"""
+
+[tasks.gcloud-iam-token-creator]
+run = """
+gcloud projects add-iam-policy-binding {{env.PROJECT_ID}} \
+--member="serviceAccount:{{env.COMPUTE_SA}}" \
+--role="roles/iam.serviceAccountTokenCreator"
+"""
