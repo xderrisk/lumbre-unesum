@@ -13,8 +13,11 @@ sensor = LD2410(uart)
 wlan = network.WLAN(network.STA_IF)
 presence = False
 last_presence = False
+last_upload_ts = 0
+HEARTBEAT_MS = 20000
 id_token = ""
 expires_at = 0.0
+# HEARTBEAT_MS must stay below the app's freshness window (30s).
 
 
 def load_vault():
@@ -137,7 +140,7 @@ async def read_sensor():
 
 
 async def upload_firebase(vault):
-    global id_token, last_presence
+    global id_token, last_presence, last_upload_ts
     while not wlan.isconnected():
         await asyncio.sleep(1)
 
@@ -162,9 +165,11 @@ async def upload_firebase(vault):
                     print("Device not registered in the app")
                     await asyncio.sleep(20)
                     continue
-            if presence != last_presence:
+            now_ms = int(time.time() * 1000)
+            if presence != last_presence or (last_upload_ts and now_ms - last_upload_ts >= HEARTBEAT_MS):
                 upload(vault, presence)
                 last_presence = presence
+                last_upload_ts = now_ms
                 print(f"uploaded presence={presence}")
         except Exception as exc:
             print(f"upload error: {exc}")
