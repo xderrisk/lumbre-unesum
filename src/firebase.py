@@ -33,6 +33,16 @@ def fetch_sensors_sync(vault_data: dict) -> list[dict]:
     return result
 
 
+def watch_db(vault_data: dict, on_change) -> None:
+    db = connect_firebase(vault_data).database()
+
+    def handler(_):
+        on_change()
+
+    db.child("sensors").stream(handler)
+    db.child("device_data").stream(handler)
+
+
 def login(vault_data: dict, email: str, password: str) -> dict:
     return connect_firebase(vault_data).auth().sign_in_with_email_and_password(email, password)
 

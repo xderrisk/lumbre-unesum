@@ -134,7 +134,11 @@ exports.linkDevice = onRequest({ invoker: "public" }, async (req, res) => {
       updates.created_at = admin.database.ServerValue.TIMESTAMP;
     }
 
-    await metaRef.update(updates);
+    if (meta) {
+      await metaRef.update(updates);
+    } else {
+      await metaRef.set(updates);
+    }
     await admin.database().ref(`user_devices/${userUid}/${deviceUid}`).set(true);
 
     return res.status(200).json({ ok: true, device_uid: deviceUid });

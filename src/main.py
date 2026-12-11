@@ -116,5 +116,12 @@ async def main(page: ft.Page):
 
     page.run_task(load_sensors)
 
+    loop = asyncio.get_running_loop()
+
+    def on_db_change():
+        asyncio.run_coroutine_threadsafe(load_sensors(), loop)
+
+    firebase.watch_db(load_vault(), on_db_change)
+
 if __name__ == "__main__":
     ft.run(main)
