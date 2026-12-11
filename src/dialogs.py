@@ -13,8 +13,10 @@ async def do_login(e, page, vault):
                 firebase.login, vault, email.value, password.value
             )
             current_user["data"] = user
-            error_text.value = ""
+            error_text.value = "Login successful"
             error_text.update()
+            await asyncio.sleep(1)
+            page.pop_dialog()
         except Exception as exc:
             error_text.value = f"Error: {exc}"
             error_text.update()
