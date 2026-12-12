@@ -7,6 +7,13 @@ import os
 import firebase
 import dialogs
 
+# Card colours by sensor status (status keys come from firebase.fetch_sensors_sync).
+STATUS_COLORS = {
+    "occupied": ft.Colors.RED_400,
+    "free": ft.Colors.GREEN_400,
+    "disconnected": ft.Colors.GREY_400,
+}
+
 def get_assets_dir() -> Path:
     default_assets_dir = Path(__file__).parent / "assets"
     return Path(os.environ.get("FLET_ASSETS_DIR", str(default_assets_dir))).resolve()
@@ -60,7 +67,7 @@ async def main(page: ft.Page):
             for item in resume:
                 card: list[ft.Control] = [
                     ft.Text(
-                        f"{item['name']}: {item['status']}",
+                        f"{item['name']}: {t['status' + item['status'].capitalize()]}",
                         size=50,
                         text_align=ft.TextAlign.CENTER,
                     )
@@ -76,7 +83,7 @@ async def main(page: ft.Page):
                 controls.append(
                     ft.Container(
                         alignment=ft.Alignment.CENTER,
-                        bgcolor=ft.Colors.PRIMARY_CONTAINER,
+                        bgcolor=STATUS_COLORS.get(item["status"], ft.Colors.PRIMARY_CONTAINER),
                         border_radius=8,
                         padding=12,
                         content=ft.Column(
@@ -122,7 +129,7 @@ async def main(page: ft.Page):
     )
 
     async def refresh_loop():
-        # Re-check ts every 60s so a silent sensor flips to Desconectado.
+        # Re-check ts every 60s so a silent sensor flips to disconnected.
         while True:
             await asyncio.sleep(60)
             await load_sensors()

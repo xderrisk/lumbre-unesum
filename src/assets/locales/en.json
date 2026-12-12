@@ -9,5 +9,9 @@
   "notAdmin": "You are not an administrator",
   "addDeviceTitle": "Register device",
   "deviceMacLabel": "Device MAC",
-  "register": "Register"
+  "deviceNameLabel": "Device name",
+  "register": "Register",
+  "statusOccupied": "Occupied",
+  "statusFree": "Free",
+  "statusDisconnected": "Disconnected"
 }

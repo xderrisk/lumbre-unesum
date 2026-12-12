@@ -29,9 +29,9 @@ def fetch_sensors_sync(vault_data: dict) -> list[dict]:
         presence = entry.get("presence")
         last_ts = entry.get("ts")
         if last_ts is None or int(time.time() * 1000) - last_ts > STALE_MS:
-            status = "Desconectado"
+            status = "disconnected"
         else:
-            status = "Ocupado" if presence else "Libre"
+            status = "occupied" if presence else "free"
         result.append(
             {
                 "id": sensor_id,
@@ -69,8 +69,11 @@ def _post(path: str, payload: dict) -> dict:
     return r.json()
 
 
-def link_device(device_id: str, user: dict) -> dict:
-    return _post("/linkDevice", {"device_id": _mac(device_id), "user_id_token": user["idToken"]})
+def link_device(device_id: str, user: dict, name: str = "") -> dict:
+    return _post(
+        "/linkDevice",
+        {"device_id": _mac(device_id), "user_id_token": user["idToken"], "name": name},
+    )
 
 
 def unlink_device(device_id: str, user: dict) -> dict:

@@ -100,12 +100,14 @@ exports.linkDevice = onRequest({ invoker: "public" }, async (req, res) => {
     return res.status(405).send("Method Not Allowed");
   }
 
-  const { device_id, user_id_token } = req.body || {};
+  const { device_id, user_id_token, name } = req.body || {};
   const normalizedDeviceId = normalizeMac(device_id);
 
   if (!normalizedDeviceId || !user_id_token) {
     return res.status(400).send("Missing or invalid device_id or user_id_token");
   }
+
+  const requestedName = String(name || "").trim().slice(0, 60);
 
   try {
     const decodedToken = await admin.auth().verifyIdToken(user_id_token);
@@ -125,7 +127,7 @@ exports.linkDevice = onRequest({ invoker: "public" }, async (req, res) => {
 
     const updates = {
       device_id: normalizedDeviceId,
-      name: meta?.name || `Sensor ${normalizedDeviceId}`,
+      name: requestedName || meta?.name || `Sensor ${normalizedDeviceId}`,
       status: meta?.status === true,
       owner: userUid,
       blocked: false,

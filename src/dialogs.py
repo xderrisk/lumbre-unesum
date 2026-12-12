@@ -74,11 +74,17 @@ def show_add_device_dialog(page, load_sensor, t):
     if not user:
         return
     device_id_field = ft.TextField(label=t["deviceMacLabel"], hint_text="AA:BB:CC:DD:EE:FF", width=300)
+    name_field = ft.TextField(label=t["deviceNameLabel"], width=300)
     local_error = ft.Text()
 
     async def do_add(e):
         try:
-            await asyncio.to_thread(firebase.link_device, device_id_field.value.strip().upper(), user)
+            await asyncio.to_thread(
+                firebase.link_device,
+                device_id_field.value.strip().upper(),
+                user,
+                name_field.value.strip(),
+            )
             page.pop_dialog()
             await load_sensor()
         except Exception as exc:
@@ -88,7 +94,7 @@ def show_add_device_dialog(page, load_sensor, t):
     page.show_dialog(
         ft.AlertDialog(
             title=ft.Text(t["addDeviceTitle"]),
-            content=ft.Column([device_id_field, local_error], tight=True),
+            content=ft.Column([device_id_field, name_field, local_error], tight=True),
             actions=[
                 ft.TextButton(t["cancel"], on_click=lambda e: page.pop_dialog()),
                 ft.TextButton(t["register"], on_click=do_add),
