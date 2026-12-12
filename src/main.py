@@ -45,11 +45,14 @@ async def main(page: ft.Page):
         child_aspect_ratio=1.2,
     )
 
+    error_shown = False
+
     def on_resize(_):
         classrooms_gridview.max_extent = grid_extent(page.width)
         page.update()
 
     async def load_sensors():
+        nonlocal error_shown
         try:
             vault_data = load_vault()
             resume = await asyncio.to_thread(firebase.fetch_sensors_sync, vault_data)
@@ -84,10 +87,14 @@ async def main(page: ft.Page):
                     )
                 )
             classrooms_gridview.controls = controls
+            error_shown = False
             page.update()
         except Exception as exc:
             print(f"error: {exc}")
-            page.add(ft.Text("Failed to establish connection"))
+            # The 60s refresh would otherwise stack one error row per minute.
+            if not error_shown:
+                page.add(ft.Text("Failed to establish connection"))
+                error_shown = True
             page.update()
 
     page.adaptive = True
@@ -114,7 +121,14 @@ async def main(page: ft.Page):
         )
     )
 
+    async def refresh_loop():
+        # Re-check ts every 60s so a silent sensor flips to Desconectado.
+        while True:
+            await asyncio.sleep(60)
+            await load_sensors()
+
     page.run_task(load_sensors)
+    page.run_task(refresh_loop)
 
     loop = asyncio.get_running_loop()
 

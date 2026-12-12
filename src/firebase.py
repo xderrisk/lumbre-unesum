@@ -1,7 +1,12 @@
+import time
+
 import pyrebase
 import requests
 
 BACKEND_URL = None
+
+# A sensor that has not written a fresh ts within this window is disconnected.
+STALE_MS = 60_000
 
 
 def connect_firebase(vault_dir):
@@ -20,8 +25,13 @@ def fetch_sensors_sync(vault_data: dict) -> list[dict]:
         device_id = _mac(meta.get("device_id", ""))
         if meta.get("blocked") or sensor_id != f"device_{device_id}":
             continue
-        presence = (device_data.get(sensor_id) or {}).get("presence")
-        status = "Ocupado" if presence else "Libre"
+        entry = device_data.get(sensor_id) or {}
+        presence = entry.get("presence")
+        last_ts = entry.get("ts")
+        if last_ts is None or int(time.time() * 1000) - last_ts > STALE_MS:
+            status = "Desconectado"
+        else:
+            status = "Ocupado" if presence else "Libre"
         result.append(
             {
                 "id": sensor_id,

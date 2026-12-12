@@ -13,11 +13,17 @@ sensor = LD2410(uart)
 wlan = network.WLAN(network.STA_IF)
 presence = False
 last_presence = False
-last_upload_ts = 0
+last_upload_ticks = 0
 HEARTBEAT_MS = 20000
+ts_base = None
+ts_seed_ticks = 0
 id_token = ""
 expires_at = 0.0
-# HEARTBEAT_MS must stay below the app's freshness window (30s).
+# The board clock is unreliable, so ts starts at last_seen and then advances
+# with the monotonic tick counter (one heartbeat = ~20s).
+# getattr: these are MicroPython-only and type stubs for CPython don't know them.
+ticks_ms = getattr(time, "ticks_ms")
+ticks_diff = getattr(time, "ticks_diff")
 
 
 def load_vault():
@@ -89,6 +95,15 @@ def last_seen_ts(vault):
     return data["last_seen"]
 
 
+def current_ts(vault):
+    global ts_base, ts_seed_ticks
+    ticks = ticks_ms()
+    if ts_base is None:
+        ts_base = last_seen_ts(vault)
+        ts_seed_ticks = ticks
+    return ts_base + ticks_diff(ticks, ts_seed_ticks)
+
+
 def upload(vault, presence):
     url = (
         f"{vault['firebase']['databaseURL'].rstrip('/')}"
@@ -97,7 +112,7 @@ def upload(vault, presence):
     status, data = request_json(
         urequests.put,
         url,
-        {"presence": presence, "ts": last_seen_ts(vault)},
+        {"presence": presence, "ts": current_ts(vault)},
     )
     if status != 200:
         raise RuntimeError(f"upload {status}: {data}")
@@ -148,7 +163,7 @@ async def read_sensor():
 
 
 async def upload_firebase(vault):
-    global id_token, last_presence, last_upload_ts
+    global id_token, last_presence, last_upload_ticks
     while not wlan.isconnected():
         await asyncio.sleep(1)
 
@@ -173,11 +188,14 @@ async def upload_firebase(vault):
                     print("Device not registered in the app")
                     await asyncio.sleep(20)
                     continue
-            now_ms = int(time.time() * 1000)
-            if presence != last_presence or (last_upload_ts and now_ms - last_upload_ts >= HEARTBEAT_MS):
+            now_ticks = ticks_ms()
+            if presence != last_presence or (
+                last_upload_ticks
+                and ticks_diff(now_ticks, last_upload_ticks) >= HEARTBEAT_MS
+            ):
                 upload(vault, presence)
                 last_presence = presence
-                last_upload_ts = now_ms
+                last_upload_ticks = now_ticks
                 print(f"uploaded presence={presence}")
         except Exception as exc:
             print(f"upload error: {exc}")
