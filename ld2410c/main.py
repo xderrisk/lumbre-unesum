@@ -200,7 +200,9 @@ async def upload_firebase(vault):
         except Exception as exc:
             print(f"upload error: {exc}")
             id_token = ""
-        await asyncio.sleep(10)
+        # Short poll so presence changes are uploaded promptly; uploads
+        # themselves only happen on change or the 20s heartbeat above.
+        await asyncio.sleep(2)
 
 
 async def main():

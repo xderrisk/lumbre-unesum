@@ -34,12 +34,13 @@ class LumbreViewModel(
     val state: StateFlow<UiState> = _state
 
     init {
-        // Re-derive statuses every 60s so a silent sensor flips to
-        // disconnected even without a database write (same as the Flet loop).
+        // Re-derive statuses every 10s so a silent sensor flips to
+        // disconnected shortly after the 60s staleness threshold, even
+        // without a database write (local recomputation, no network).
         val ticks = flow {
             while (true) {
                 emit(System.currentTimeMillis())
-                delay(60.seconds)
+                delay(10.seconds)
             }
         }
         viewModelScope.launch {
