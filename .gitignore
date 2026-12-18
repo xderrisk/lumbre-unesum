@@ -13,6 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+google-services.json
 
 # Backend / firmware (secrets and generated files)
 .env
