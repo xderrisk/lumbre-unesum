@@ -163,6 +163,10 @@ class MediaRepository(private val context: Context) {
         }
     }
 
+    /** Downloads a (small) Storage object, e.g. an image for a list thumbnail. */
+    suspend fun downloadBytes(path: String, maxBytes: Long): ByteArray =
+        storage.reference.child(path).getBytes(maxBytes).await()
+
     /** Uploads [uri] to Storage and registers it in the manifest. */
     suspend fun uploadMedia(
         uri: Uri,

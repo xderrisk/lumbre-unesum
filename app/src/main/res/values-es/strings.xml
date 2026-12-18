@@ -15,6 +15,8 @@
     <string name="register">Registrar</string>
     <string name="delete_device">Eliminar</string>
     <string name="logout">Cerrar sesión</string>
+    <string name="logout_confirm_title">¿Cerrar sesión?</string>
+    <string name="logout_confirm_message">¿Quieres cerrar sesión?</string>
     <string name="status_occupied">Ocupado</string>
     <string name="status_free">Libre</string>
     <string name="status_disconnected">Desconectado</string>
@@ -25,5 +27,7 @@
     <string name="manage_media_title">Administrar multimedia</string>
     <string name="upload_media">Subir</string>
     <string name="back">Atrás</string>
+    <string name="delete_media_title">¿Eliminar multimedia?</string>
+    <string name="delete_media_message">Se quitará el archivo de la TV.</string>
     <string name="error_label">Error</string>
 </resources>

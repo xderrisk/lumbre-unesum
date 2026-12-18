@@ -1,6 +1,8 @@
 package ec.edu.unesum.lumbre
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -8,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,8 +18,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,12 +37,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image as ImageIcon
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -45,13 +69,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -132,6 +160,11 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     var showLogin by remember { mutableStateOf(false) }
     var showAddDevice by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
+    // System back from Media returns to the classroom grid instead of exiting.
+    BackHandler(enabled = showMedia && state.isAdmin) { showMedia = false }
+    var showLogoutPrompt by remember { mutableStateOf(false) }
+    // System back on the main screen while logged in as admin asks first.
+    BackHandler(enabled = state.isAdmin && !showMedia) { showLogoutPrompt = true }
     val snackbarHostState = remember { SnackbarHostState() }
     val connectionFailedText = stringResource(R.string.connection_failed)
     val errorLabel = stringResource(R.string.error_label)
@@ -154,6 +187,11 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         }
     }
 
+    if (showMedia && state.isAdmin) {
+        MediaManagerScreen(onBack = { showMedia = false })
+        return
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -162,18 +200,18 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                 title = { Text(stringResource(R.string.classroom_status_title)) },
                 actions = {
                     if (state.isAdmin) {
-                        TextButton(onClick = { showMedia = true }) {
-                            Text(stringResource(R.string.manage_media))
+                        IconButton(onClick = { showMedia = true }) {
+                            Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.manage_media))
                         }
-                        TextButton(onClick = { showAddDevice = true }) {
-                            Text(stringResource(R.string.add_device))
+                        IconButton(onClick = { showAddDevice = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
                         }
-                        TextButton(onClick = { viewModel.logout() }) {
-                            Text(stringResource(R.string.logout))
+                        IconButton(onClick = { viewModel.logout() }) {
+                            Icon(Icons.Filled.Logout, contentDescription = stringResource(R.string.logout))
                         }
                     } else {
-                        TextButton(onClick = { showLogin = true }) {
-                            Text(stringResource(R.string.login))
+                        IconButton(onClick = { showLogin = true }) {
+                            Icon(Icons.Filled.Login, contentDescription = stringResource(R.string.login))
                         }
                     }
                 },
@@ -219,9 +257,28 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         }
     }
 
-    if (showMedia && state.isAdmin) {
-        MediaManagerScreen(onBack = { showMedia = false })
-        return
+    if (showLogoutPrompt) {
+        AlertDialog(
+            onDismissRequest = { showLogoutPrompt = false },
+            title = { Text(stringResource(R.string.logout_confirm_title)) },
+            text = { Text(stringResource(R.string.logout_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutPrompt = false
+                        showMedia = false
+                        viewModel.logout()
+                    },
+                ) {
+                    Text(stringResource(R.string.logout))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutPrompt = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showLogin) {
@@ -278,8 +335,8 @@ fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit) {
                 style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
             )
             if (showDelete) {
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.delete_device))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_device))
                 }
             }
         }
@@ -395,6 +452,54 @@ fun AddDeviceDialog(
     )
 }
 
+private fun decodeSampledBytes(bytes: ByteArray, reqSize: Int = 256): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > reqSize || bounds.outHeight / sample > reqSize) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+}
+
+@Composable
+private fun MediaThumbnail(entry: MediaManifestEntry, repository: MediaRepository) {
+    val isVideo = entry.contentType?.startsWith("video/") == true ||
+        ec.edu.unesum.lumbre.data.isVideoName(entry.name)
+    var bitmap by remember(entry.id) { mutableStateOf<Bitmap?>(null) }
+    if (!isVideo) {
+        LaunchedEffect(entry.id) {
+            bitmap = try {
+                decodeSampledBytes(repository.downloadBytes(entry.path, 4_000_000L))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = if (isVideo) Icons.Filled.Videocam else Icons.Filled.ImageIcon,
+                contentDescription = null,
+            )
+        }
+    }
+}
+
 private fun formatSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
@@ -409,6 +514,8 @@ fun MediaManagerScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<MediaManifestEntry>>(emptyList()) }
     var progressText by remember { mutableStateOf<String?>(null) }
+    var uploadFraction by remember { mutableFloatStateOf(-1f) }
+    var pendingDelete by remember { mutableStateOf<MediaManifestEntry?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     val errorLabel = stringResource(R.string.error_label)
 
@@ -432,8 +539,10 @@ fun MediaManagerScreen(onBack: () -> Unit) {
             }
         }
         progressText = name
+        uploadFraction = 0f
         try {
             repository.uploadMedia(uri, name, size, context.contentResolver.getType(uri)) { transferred, total ->
+                uploadFraction = if (total > 0) transferred.toFloat() / total else -1f
                 progressText = if (total > 0) "$name (${transferred * 100 / total}%)" else name
             }
             errorText = null
@@ -443,6 +552,7 @@ fun MediaManagerScreen(onBack: () -> Unit) {
             errorText = "$errorLabel: ${e.message ?: ""}"
         } finally {
             progressText = null
+            uploadFraction = -1f
         }
     }
 
@@ -457,11 +567,15 @@ fun MediaManagerScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+            IconButton(onClick = onBack) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            }
             Text(
                 text = stringResource(R.string.manage_media_title),
                 style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
@@ -470,32 +584,86 @@ fun MediaManagerScreen(onBack: () -> Unit) {
         Button(
             onClick = { picker.launch(arrayOf("image/*", "video/*")) },
             enabled = progressText == null,
+            modifier = Modifier.fillMaxWidth(),
         ) {
+            Icon(Icons.Filled.Upload, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.upload_media))
         }
-        progressText?.let { Text(it) }
+        progressText?.let {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(it)
+                if (uploadFraction >= 0f) {
+                    LinearProgressIndicator(
+                        progress = { uploadFraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
         errorText?.let { Text(it) }
         if (entries.isEmpty() && progressText == null) {
-            Text(stringResource(R.string.no_media))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhotoLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(72.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.no_media),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         LazyColumn {
             items(entries, key = { it.id }) { entry ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(entry.name)
-                        Text(
-                            text = formatSize(entry.size),
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        )
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MediaThumbnail(entry, repository)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(entry.name, maxLines = 2)
+                            val typeLabel = entry.contentType?.substringAfter('/')
+                                ?: entry.name.substringAfterLast('.', "").uppercase()
+                            Text(
+                                text = "${formatSize(entry.size)} • $typeLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            enabled = progressText == null,
+                            onClick = { pendingDelete = entry },
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_device))
+                        }
                     }
+                }
+            }
+        }
+        pendingDelete?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text(stringResource(R.string.delete_media_title)) },
+                text = { Text(stringResource(R.string.delete_media_message)) },
+                confirmButton = {
                     TextButton(
-                        enabled = progressText == null,
                         onClick = {
+                            pendingDelete = null
                             scope.launch {
                                 progressText = entry.name
                                 try {
@@ -513,8 +681,13 @@ fun MediaManagerScreen(onBack: () -> Unit) {
                     ) {
                         Text(stringResource(R.string.delete_device))
                     }
-                }
-            }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
     }
 }

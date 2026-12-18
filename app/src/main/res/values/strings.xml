@@ -15,6 +15,8 @@
     <string name="register">Register</string>
     <string name="delete_device">Delete</string>
     <string name="logout">Logout</string>
+    <string name="logout_confirm_title">Log out?</string>
+    <string name="logout_confirm_message">Do you want to log out?</string>
     <string name="status_occupied">Occupied</string>
     <string name="status_free">Free</string>
     <string name="status_disconnected">Disconnected</string>
@@ -25,5 +27,7 @@
     <string name="manage_media_title">Manage Media</string>
     <string name="upload_media">Upload</string>
     <string name="back">Back</string>
+    <string name="delete_media_title">Delete media?</string>
+    <string name="delete_media_message">This will remove the file from the TV.</string>
     <string name="error_label">Error</string>
 </resources>
