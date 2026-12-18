@@ -89,7 +89,7 @@ fun TvScreen(
             modifier = Modifier
                 .weight(1.15f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(16.dp)),
+                .clip(MaterialTheme.shapes.large),
         ) {
             MediaCarousel(mediaEntries)
         }

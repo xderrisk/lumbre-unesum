@@ -480,7 +480,7 @@ private fun MediaThumbnail(entry: MediaManifestEntry, repository: MediaRepositor
     Box(
         modifier = Modifier
             .size(56.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
