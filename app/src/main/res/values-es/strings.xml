@@ -21,5 +21,9 @@
     <string name="connection_failed">Error al establecer conexión</string>
     <string name="waiting_connection">Esperando conexión…</string>
     <string name="no_media">Sin contenido multimedia</string>
+    <string name="manage_media">Media</string>
+    <string name="manage_media_title">Administrar multimedia</string>
+    <string name="upload_media">Subir</string>
+    <string name="back">Atrás</string>
     <string name="error_label">Error</string>
 </resources>

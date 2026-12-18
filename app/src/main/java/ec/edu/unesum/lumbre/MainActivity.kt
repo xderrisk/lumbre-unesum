@@ -6,22 +6,29 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +69,10 @@ import ec.edu.unesum.lumbre.model.SensorStatus
 import ec.edu.unesum.lumbre.ui.LoginResult
 import ec.edu.unesum.lumbre.ui.LumbreViewModel
 import ec.edu.unesum.lumbre.ui.TvScreen
+import ec.edu.unesum.lumbre.data.MediaManifestEntry
 import ec.edu.unesum.lumbre.ui.theme.LumbreTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 fun Context.isTvDevice(): Boolean {
     val uiModeTv =
@@ -72,17 +83,6 @@ fun Context.isTvDevice(): Boolean {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (isTvDevice()) {
-            val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-            } else {
-                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
-            val missing = permissions.filter {
-                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-            }
-            if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 0)
-        }
         enableEdgeToEdge()
         setContent {
             LumbreTheme {
@@ -103,9 +103,23 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isTv = remember(context) { context.isTvDevice() }
     if (isTv) {
+        val mediaRepository = remember(context) { MediaRepository(context.applicationContext) }
         var mediaEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
         LaunchedEffect(Unit) {
-            MediaRepository(context.applicationContext).observeMedia().collect { mediaEntries = it }
+            mediaRepository.observeMedia().collect { mediaEntries = it }
+        }
+        LaunchedEffect(Unit) {
+            try {
+                mediaRepository.ensureAnonymousSignIn()
+                mediaRepository.observeManifest().collect { manifest ->
+                    mediaRepository.syncManifest(manifest)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anonymous sign-in unavailable (provider disabled/offline):
+                // keep showing whatever is already stored locally.
+            }
         }
         TvScreen(
             sensors = state.sensors,
@@ -117,6 +131,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     }
     var showLogin by remember { mutableStateOf(false) }
     var showAddDevice by remember { mutableStateOf(false) }
+    var showMedia by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val connectionFailedText = stringResource(R.string.connection_failed)
     val errorLabel = stringResource(R.string.error_label)
@@ -147,6 +162,9 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                 title = { Text(stringResource(R.string.classroom_status_title)) },
                 actions = {
                     if (state.isAdmin) {
+                        TextButton(onClick = { showMedia = true }) {
+                            Text(stringResource(R.string.manage_media))
+                        }
                         TextButton(onClick = { showAddDevice = true }) {
                             Text(stringResource(R.string.add_device))
                         }
@@ -199,6 +217,11 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
             }
             }
         }
+    }
+
+    if (showMedia && state.isAdmin) {
+        MediaManagerScreen(onBack = { showMedia = false })
+        return
     }
 
     if (showLogin) {
@@ -370,6 +393,130 @@ fun AddDeviceDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> String.format("%.1f MB", bytes / 1048576.0)
+}
+
+/** Admin-only media management: lists what the TV has, uploads and deletes files. */
+@Composable
+fun MediaManagerScreen(onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repository = remember(context) { MediaRepository(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var entries by remember { mutableStateOf<List<MediaManifestEntry>>(emptyList()) }
+    var progressText by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    val errorLabel = stringResource(R.string.error_label)
+
+    LaunchedEffect(Unit) {
+        try {
+            repository.observeManifest().collect { entries = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message
+        }
+    }
+
+    suspend fun uploadOne(uri: android.net.Uri) {
+        var name = uri.lastPathSegment ?: "media"
+        var size = 0L
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                name = cursor.getString(0) ?: name
+                size = cursor.getLong(1)
+            }
+        }
+        progressText = name
+        try {
+            repository.uploadMedia(uri, name, size, context.contentResolver.getType(uri)) { transferred, total ->
+                progressText = if (total > 0) "$name (${transferred * 100 / total}%)" else name
+            }
+            errorText = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = "$errorLabel: ${e.message ?: ""}"
+        } finally {
+            progressText = null
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                for (uri in uris) uploadOne(uri)
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+            Text(
+                text = stringResource(R.string.manage_media_title),
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+            )
+        }
+        Button(
+            onClick = { picker.launch(arrayOf("image/*", "video/*")) },
+            enabled = progressText == null,
+        ) {
+            Text(stringResource(R.string.upload_media))
+        }
+        progressText?.let { Text(it) }
+        errorText?.let { Text(it) }
+        if (entries.isEmpty() && progressText == null) {
+            Text(stringResource(R.string.no_media))
+        }
+        LazyColumn {
+            items(entries, key = { it.id }) { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(entry.name)
+                        Text(
+                            text = formatSize(entry.size),
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    TextButton(
+                        enabled = progressText == null,
+                        onClick = {
+                            scope.launch {
+                                progressText = entry.name
+                                try {
+                                    repository.deleteMedia(entry)
+                                    errorText = null
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    errorText = "$errorLabel: ${e.message ?: ""}"
+                                } finally {
+                                    progressText = null
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.delete_device))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Preview(showBackground = true)
