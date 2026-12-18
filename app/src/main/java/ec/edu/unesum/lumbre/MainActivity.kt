@@ -1,5 +1,10 @@
 package ec.edu.unesum.lumbre
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,15 +54,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ec.edu.unesum.lumbre.data.MediaEntry
+import ec.edu.unesum.lumbre.data.MediaRepository
 import ec.edu.unesum.lumbre.model.Sensor
 import ec.edu.unesum.lumbre.model.SensorStatus
 import ec.edu.unesum.lumbre.ui.LoginResult
 import ec.edu.unesum.lumbre.ui.LumbreViewModel
+import ec.edu.unesum.lumbre.ui.TvScreen
 import ec.edu.unesum.lumbre.ui.theme.LumbreTheme
+
+fun Context.isTvDevice(): Boolean {
+    val uiModeTv =
+        (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+    return uiModeTv || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isTvDevice()) {
+            val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+            } else {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            val missing = permissions.filter {
+                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 0)
+        }
         enableEdgeToEdge()
         setContent {
             LumbreTheme {
@@ -75,6 +100,21 @@ private val DisconnectedColor = Color(0xFFBDBDBD) // GREY_400
 @Composable
 fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isTv = remember(context) { context.isTvDevice() }
+    if (isTv) {
+        var mediaEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+        LaunchedEffect(Unit) {
+            MediaRepository(context.applicationContext).observeMedia().collect { mediaEntries = it }
+        }
+        TvScreen(
+            sensors = state.sensors,
+            isLoading = state.isLoading,
+            isConnected = state.isConnected,
+            mediaEntries = mediaEntries,
+        )
+        return
+    }
     var showLogin by remember { mutableStateOf(false) }
     var showAddDevice by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -184,19 +224,22 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
 }
 
 @Composable
+fun sensorStatusText(status: SensorStatus): String = stringResource(
+    when (status) {
+        SensorStatus.OCCUPIED -> R.string.status_occupied
+        SensorStatus.FREE -> R.string.status_free
+        SensorStatus.DISCONNECTED -> R.string.status_disconnected
+    },
+)
+
+@Composable
 fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit) {
     val background = when (sensor.status) {
         SensorStatus.OCCUPIED -> OccupiedColor
         SensorStatus.FREE -> FreeColor
         SensorStatus.DISCONNECTED -> DisconnectedColor
     }
-    val statusText = stringResource(
-        when (sensor.status) {
-            SensorStatus.OCCUPIED -> R.string.status_occupied
-            SensorStatus.FREE -> R.string.status_free
-            SensorStatus.DISCONNECTED -> R.string.status_disconnected
-        },
-    )
+    val statusText = sensorStatusText(sensor.status)
     Card(
         colors = CardDefaults.cardColors(containerColor = background),
         modifier = Modifier.aspectRatio(1.2f),

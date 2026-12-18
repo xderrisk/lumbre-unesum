@@ -20,5 +20,6 @@
     <string name="status_disconnected">Disconnected</string>
     <string name="connection_failed">Failed to establish connection</string>
     <string name="waiting_connection">Waiting for connection…</string>
+    <string name="no_media">No media available</string>
     <string name="error_label">Error</string>
 </resources>

@@ -6,6 +6,8 @@ import ec.edu.unesum.lumbre.model.SensorMeta
 import ec.edu.unesum.lumbre.model.SensorStatus
 import ec.edu.unesum.lumbre.model.buildSensors
 import ec.edu.unesum.lumbre.model.deriveStatus
+import ec.edu.unesum.lumbre.data.isImageName
+import ec.edu.unesum.lumbre.data.isVideoName
 import ec.edu.unesum.lumbre.model.normalizeMac
 import ec.edu.unesum.lumbre.model.statusNowMs
 import org.junit.Assert.assertEquals
@@ -50,6 +52,17 @@ class SensorLogicTest {
             SensorStatus.FREE,
             deriveStatus(DeviceReading(presence = false, ts = now), now),
         )
+    }
+
+    @Test
+    fun mediaNames_classifiedByExtension() {
+        assertTrue(isImageName("foto.JPG"))
+        assertTrue(isImageName("banner.webp"))
+        assertTrue(isVideoName("promo.mp4"))
+        assertTrue(isVideoName("clip.MKV"))
+        assertTrue(!isImageName("notas.txt"))
+        assertTrue(!isVideoName("foto.png"))
+        assertTrue(!isImageName("video.mp4"))
     }
 
     @Test
