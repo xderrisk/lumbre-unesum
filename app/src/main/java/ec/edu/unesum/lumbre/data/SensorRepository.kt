@@ -56,6 +56,22 @@ class SensorRepository(
             .flowOn(Dispatchers.Default)
     }
 
+    /** Emits the RTDB connection state for this device (`.info/connected`). */
+    fun observeConnected(): Flow<Boolean> = callbackFlow {
+        val ref = database.getReference(".info/connected")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(snapshot.getValue(Boolean::class.java) ?: false)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                close(error.toException())
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
     private fun <T> childFlow(
         path: String,
         mapper: (DataSnapshot) -> Map<String, T>,

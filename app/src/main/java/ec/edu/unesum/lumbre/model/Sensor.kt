@@ -37,6 +37,14 @@ fun normalizeMac(value: String): String {
     return chars.chunked(2).filter { it.length == 2 }.joinToString(":")
 }
 
+/**
+ * Reference time for status derivation. While the phone itself is offline,
+ * statuses freeze at the last data arrival instead of flipping every
+ * sensor to disconnected just because the phone was asleep.
+ */
+fun statusNowMs(nowMs: Long, connected: Boolean, lastDataAtMs: Long): Long =
+    if (connected) nowMs else lastDataAtMs
+
 fun deriveStatus(reading: DeviceReading?, nowMs: Long): SensorStatus {
     if (reading?.ts == null || nowMs - reading.ts > STALE_MS) return SensorStatus.DISCONNECTED
     return if (reading.presence) SensorStatus.OCCUPIED else SensorStatus.FREE

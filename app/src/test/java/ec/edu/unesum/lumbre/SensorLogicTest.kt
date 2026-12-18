@@ -7,6 +7,7 @@ import ec.edu.unesum.lumbre.model.SensorStatus
 import ec.edu.unesum.lumbre.model.buildSensors
 import ec.edu.unesum.lumbre.model.deriveStatus
 import ec.edu.unesum.lumbre.model.normalizeMac
+import ec.edu.unesum.lumbre.model.statusNowMs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +50,12 @@ class SensorLogicTest {
             SensorStatus.FREE,
             deriveStatus(DeviceReading(presence = false, ts = now), now),
         )
+    }
+
+    @Test
+    fun statusNowMs_freezesAtLastDataWhileOffline() {
+        assertEquals(1_000L, statusNowMs(nowMs = 1_000L, connected = true, lastDataAtMs = 500L))
+        assertEquals(500L, statusNowMs(nowMs = 1_000L, connected = false, lastDataAtMs = 500L))
     }
 
     @Test

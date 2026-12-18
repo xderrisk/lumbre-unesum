@@ -5,13 +5,14 @@ import androidx.lifecycle.viewModelScope
 import ec.edu.unesum.lumbre.data.SensorRepository
 import ec.edu.unesum.lumbre.model.Sensor
 import ec.edu.unesum.lumbre.model.buildSensors
+import ec.edu.unesum.lumbre.model.statusNowMs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
@@ -20,6 +21,7 @@ data class UiState(
     val sensors: List<Sensor> = emptyList(),
     val isAdmin: Boolean = false,
     val isLoading: Boolean = true,
+    val isConnected: Boolean = true,
     val connectionFailed: Boolean = false,
     val actionError: String? = null,
 )
@@ -33,23 +35,42 @@ class LumbreViewModel(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
+    // Tick driving status re-derivation; onResume() pokes it so returning
+    // to the foreground recomputes immediately instead of waiting one cycle.
+    private val tick = MutableStateFlow(System.currentTimeMillis())
+    private val lastDataAt = MutableStateFlow(0L)
+
     init {
         // Re-derive statuses every 10s so a silent sensor flips to
         // disconnected shortly after the 60s staleness threshold, even
         // without a database write (local recomputation, no network).
-        val ticks = flow {
+        // While the phone itself is offline, statuses freeze at the last
+        // data arrival (see statusNowMs) instead of flipping every sensor
+        // to disconnected just because the phone was asleep.
+        viewModelScope.launch {
             while (true) {
-                emit(System.currentTimeMillis())
+                tick.value = System.currentTimeMillis()
                 delay(10.seconds)
             }
         }
         viewModelScope.launch {
-            combine(repository.observeRaw(), ticks) { raw, now ->
-                buildSensors(raw.sensors, raw.readings, now)
+            combine(
+                repository.observeRaw().onEach { lastDataAt.value = System.currentTimeMillis() },
+                tick,
+                repository.observeConnected(),
+            ) { raw, now, connected ->
+                buildSensors(raw.sensors, raw.readings, statusNowMs(now, connected, lastDataAt.value)) to connected
             }.catch {
                 _state.update { it.copy(isLoading = false, connectionFailed = true) }
-            }.collect { sensors ->
-                _state.update { it.copy(sensors = sensors, isLoading = false, connectionFailed = false) }
+            }.collect { (sensors, connected) ->
+                _state.update {
+                    it.copy(
+                        sensors = sensors,
+                        isLoading = false,
+                        isConnected = connected,
+                        connectionFailed = false,
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -62,6 +83,11 @@ class LumbreViewModel(
                 // No stored session or token check failed: stay logged out.
             }
         }
+    }
+
+    /** Called when the UI returns to the foreground: recompute statuses now. */
+    fun onResume() {
+        tick.value = System.currentTimeMillis()
     }
 
     fun login(email: String, password: String, onResult: (LoginResult, String?) -> Unit) {

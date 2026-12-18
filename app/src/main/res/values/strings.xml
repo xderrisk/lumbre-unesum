@@ -19,5 +19,6 @@
     <string name="status_free">Free</string>
     <string name="status_disconnected">Disconnected</string>
     <string name="connection_failed">Failed to establish connection</string>
+    <string name="waiting_connection">Waiting for connection…</string>
     <string name="error_label">Error</string>
 </resources>
