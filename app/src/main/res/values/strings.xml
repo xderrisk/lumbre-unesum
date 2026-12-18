@@ -1,3 +1,23 @@
 <resources>
     <string name="app_name">Lumbre</string>
+    <string name="classroom_status_title">Classroom Status</string>
+    <string name="admin_login_title">Admin Login</string>
+    <string name="email_label">Email</string>
+    <string name="password_label">Password</string>
+    <string name="cancel">Cancel</string>
+    <string name="login">Login</string>
+    <string name="login_success">Login successful</string>
+    <string name="not_admin">You are not an administrator</string>
+    <string name="add_device_title">Register device</string>
+    <string name="add_device">Add device</string>
+    <string name="device_mac_label">Device MAC</string>
+    <string name="device_name_label">Device name</string>
+    <string name="register">Register</string>
+    <string name="delete_device">Delete</string>
+    <string name="logout">Logout</string>
+    <string name="status_occupied">Occupied</string>
+    <string name="status_free">Free</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="connection_failed">Failed to establish connection</string>
+    <string name="error_label">Error</string>
 </resources>

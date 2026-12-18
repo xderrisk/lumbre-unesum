@@ -13,4 +13,12 @@
 .externalNativeBuild
 .cxx
 local.properties
-google-services.json
+
+# Backend / firmware (secrets and generated files)
+.env
+.firebaserc
+vault.json
+ld2410.py
+node_modules/
+__pycache__/
+.venv/

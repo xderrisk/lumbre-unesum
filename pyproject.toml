@@ -1,0 +1,19 @@
+[project]
+name = "lumbre"
+version = "0.1.0"
+description = ""
+requires-python = ">=3.10"
+authors = [
+    { name = "Sergio Galarza", email = "xderrisk@gmail.com" }
+]
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "esptool>=5.7.0",
+    "micropython-esp32-stubs>=1.29.0.post1",
+    "mpremote>=1.29.0",
+]
+
+[tool.uv]
+package = false

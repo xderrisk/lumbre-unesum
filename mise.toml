@@ -1,0 +1,69 @@
+[tools]
+java = "25"
+node = "24"
+pnpm = "latest"
+python = "3.13"
+uv = "latest"
+
+[env]
+_.file = ".env"
+
+[vars]
+RAW_URL = "https://raw.githubusercontent.com"
+LD2410C_REPO = "melastmohican/micropython-ld2410"
+LD2410C_SRC = "main/src/ld2410/ld2410.py"
+LD2410C_DRIVER = "{{vars.RAW_URL}}/{{vars.LD2410C_REPO}}/{{vars.LD2410C_SRC}}"
+
+[tasks.setup]
+run = """
+uv sync
+uv run scripts/env_eskeleton.py
+curl -fsSL -o ld2410c/ld2410.py {{vars.LD2410C_DRIVER}}
+"""
+
+[tasks.setup-ld2410c]
+run = """
+uv run mpremote mip install github:{{vars.LD2410C_REPO}}
+uv run mpremote mip install urequests
+"""
+
+[tasks.vaults]
+run = "uv run scripts/gen_vaults.py"
+
+[tasks.ldrun]
+run = "uv run mpremote cp -r ld2410c/* : + reset + repl"
+
+[tasks.functions-install]
+dir = "functions"
+run = "pnpm install"
+
+[tasks.firebase-use]
+run = "firebase use --add"
+
+[tasks.deploy-functions]
+run = "firebase deploy --only functions"
+
+[tasks.set-provision-secret]
+run = "firebase functions:secrets:set DEVICE_PROVISION_SECRET"
+
+# One-time project setup: lets the functions' service account mint custom
+# tokens (deviceAuth). Scoped to the service account itself, not the project.
+# The public functions (deviceAuth/linkDevice/unlinkDevice) already declare
+# invoker: "public", so no run.invoker grant is needed for them.
+[tasks.gcloud-iam-token-creator]
+run = """
+gcloud iam service-accounts add-iam-policy-binding {{env.COMPUTE_SA}} \
+--member="serviceAccount:{{env.COMPUTE_SA}}" \
+--role="roles/iam.serviceAccountTokenCreator" \
+--project {{env.PROJECT_ID}}
+"""
+
+[tasks.device-mac]
+run = """
+uv run mpremote exec "
+import network, ubinascii
+sta = network.WLAN(network.STA_IF)
+sta.active(True)
+print(ubinascii.hexlify(sta.config('mac')).decode().upper())
+"
+"""

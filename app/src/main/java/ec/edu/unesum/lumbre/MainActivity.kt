@@ -4,13 +4,50 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ec.edu.unesum.lumbre.model.Sensor
+import ec.edu.unesum.lumbre.model.SensorStatus
+import ec.edu.unesum.lumbre.ui.LoginResult
+import ec.edu.unesum.lumbre.ui.LumbreViewModel
 import ec.edu.unesum.lumbre.ui.theme.LumbreTheme
 
 class MainActivity : ComponentActivity() {
@@ -19,11 +56,139 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             LumbreTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                LumbreApp()
+            }
+        }
+    }
+}
+
+private val OccupiedColor = Color(0xFFE57373) // RED_400
+private val FreeColor = Color(0xFF81C784) // GREEN_400
+private val DisconnectedColor = Color(0xFFBDBDBD) // GREY_400
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
+    val state by viewModel.state.collectAsState()
+    var showLogin by remember { mutableStateOf(false) }
+    var showAddDevice by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val connectionFailedText = stringResource(R.string.connection_failed)
+    val errorLabel = stringResource(R.string.error_label)
+
+    LaunchedEffect(state.connectionFailed) {
+        if (state.connectionFailed) snackbarHostState.showSnackbar(connectionFailedText)
+    }
+    LaunchedEffect(state.actionError) {
+        state.actionError?.let {
+            snackbarHostState.showSnackbar("$errorLabel: $it")
+            viewModel.clearActionError()
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.classroom_status_title)) },
+                actions = {
+                    if (state.isAdmin) {
+                        TextButton(onClick = { showAddDevice = true }) {
+                            Text(stringResource(R.string.add_device))
+                        }
+                        TextButton(onClick = { viewModel.logout() }) {
+                            Text(stringResource(R.string.logout))
+                        }
+                    } else {
+                        TextButton(onClick = { showLogin = true }) {
+                            Text(stringResource(R.string.login))
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            if (state.isLoading) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 170.dp),
+                    contentPadding = PaddingValues(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(state.sensors, key = { it.id }) { sensor ->
+                        SensorCard(
+                            sensor = sensor,
+                            showDelete = state.isAdmin,
+                            onDelete = { viewModel.deleteDevice(sensor) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLogin) {
+        LoginDialog(
+            onDismiss = { showLogin = false },
+            onLogin = { email, password, onResult ->
+                viewModel.login(email, password, onResult)
+            },
+            onSuccess = { showLogin = false },
+        )
+    }
+    if (showAddDevice) {
+        AddDeviceDialog(
+            onDismiss = { showAddDevice = false },
+            onAdd = { mac, name, onResult ->
+                viewModel.addDevice(mac, name) { error ->
+                    onResult(error)
+                    if (error == null) showAddDevice = false
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit) {
+    val background = when (sensor.status) {
+        SensorStatus.OCCUPIED -> OccupiedColor
+        SensorStatus.FREE -> FreeColor
+        SensorStatus.DISCONNECTED -> DisconnectedColor
+    }
+    val statusText = stringResource(
+        when (sensor.status) {
+            SensorStatus.OCCUPIED -> R.string.status_occupied
+            SensorStatus.FREE -> R.string.status_free
+            SensorStatus.DISCONNECTED -> R.string.status_disconnected
+        },
+    )
+    Card(
+        colors = CardDefaults.cardColors(containerColor = background),
+        modifier = Modifier.aspectRatio(1.2f),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Text(
+                text = "${sensor.name}: $statusText",
+                textAlign = TextAlign.Center,
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+            )
+            if (showDelete) {
+                TextButton(onClick = onDelete) {
+                    Text(stringResource(R.string.delete_device))
                 }
             }
         }
@@ -31,17 +196,122 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
+fun LoginDialog(
+    onDismiss: () -> Unit,
+    onLogin: (String, String, (LoginResult, String?) -> Unit) -> Unit,
+    onSuccess: () -> Unit,
+) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val notAdminText = stringResource(R.string.not_admin)
+    val errorLabel = stringResource(R.string.error_label)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.admin_login_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text(stringResource(R.string.email_label)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(R.string.password_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                )
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    onLogin(email.trim(), password) { result, message ->
+                        busy = false
+                        when (result) {
+                            LoginResult.SUCCESS -> onSuccess()
+                            LoginResult.NOT_ADMIN -> error = notAdminText
+                            LoginResult.ERROR -> error = "$errorLabel: ${message ?: ""}"
+                        }
+                    }
+                },
+            ) { Text(stringResource(R.string.login)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+fun AddDeviceDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, (String?) -> Unit) -> Unit,
+) {
+    var mac by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val errorLabel = stringResource(R.string.error_label)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_device_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = mac,
+                    onValueChange = { mac = it },
+                    label = { Text(stringResource(R.string.device_mac_label)) },
+                    placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.device_name_label)) },
+                    singleLine = true,
+                )
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    onAdd(mac, name) { errorMessage ->
+                        busy = false
+                        error = errorMessage?.let { "$errorLabel: $it" }
+                    }
+                },
+            ) { Text(stringResource(R.string.register)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
     )
 }
 
 @Preview(showBackground = true)
 @Composable
-fun GreetingPreview() {
+fun SensorCardPreview() {
     LumbreTheme {
-        Greeting("Android")
+        SensorCard(
+            sensor = Sensor(id = "device_AA:BB:CC:DD:EE:FF", name = "Room 1", status = SensorStatus.FREE),
+            showDelete = false,
+            onDelete = {},
+        )
     }
 }

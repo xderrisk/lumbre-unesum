@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Lumbre</string>
+    <string name="classroom_status_title">Estado de aulas</string>
+    <string name="admin_login_title">Inicio de sesión de administrador</string>
+    <string name="email_label">Correo</string>
+    <string name="password_label">Contraseña</string>
+    <string name="cancel">Cancelar</string>
+    <string name="login">Iniciar sesión</string>
+    <string name="login_success">Sesión iniciada</string>
+    <string name="not_admin">No eres administrador</string>
+    <string name="add_device_title">Registrar dispositivo</string>
+    <string name="add_device">Agregar dispositivo</string>
+    <string name="device_mac_label">MAC del dispositivo</string>
+    <string name="device_name_label">Nombre del dispositivo</string>
+    <string name="register">Registrar</string>
+    <string name="delete_device">Eliminar</string>
+    <string name="logout">Cerrar sesión</string>
+    <string name="status_occupied">Ocupado</string>
+    <string name="status_free">Libre</string>
+    <string name="status_disconnected">Desconectado</string>
+    <string name="connection_failed">Error al establecer conexión</string>
+    <string name="error_label">Error</string>
+</resources>
