@@ -46,3 +46,4 @@ Android app (Kotlin + Jetpack Compose) showing UNESUM classroom occupancy, backe
 - Never commit or log the contents of `.env`, `ld2410c/vault.json`, or `local.properties`.
 - The `applicationId` (`ec.edu.unesum.lumbre`) must match the `package_name` in `app/google-services.json`, or the build fails.
 - No lint, typecheck, or formatter config exists; don't invent one.
+- Release signing: `lumbre-upload.jks` + `keystore.properties` in the repo root (both gitignored — back them up outside the machine; losing them forces uninstalls on update). `app/build.gradle.kts` only wires the release signing config when `keystore.properties` exists. `versionName` follows release tags (e.g. `0.1.0-alpha.1`); bump `versionCode` on every published build.

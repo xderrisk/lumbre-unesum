@@ -14,6 +14,14 @@ val localProperties = Properties().apply {
 }
 val backendBaseUrl = localProperties.getProperty("backend.baseUrl", "")
 
+// Release signing lives in keystore.properties (gitignored, back it up:
+// losing the upload key means future updates force uninstalls).
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasReleaseKeystore = keystoreProperties.getProperty("storePassword") != null
+
 android {
     namespace = "ec.edu.unesum.lumbre"
     compileSdk {
@@ -25,17 +33,34 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "0.1.0-alpha.1"
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseKeystore) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // NOTE: do not add kotlin.**/kotlinx.** here — R8 shrinking the
+                // stdlib/coroutines internals breaks them at runtime
+                // (IllegalAccessError on kotlin.sequences.* in release builds).
+                packageScope = setOf("androidx.**")
             }
         }
     }

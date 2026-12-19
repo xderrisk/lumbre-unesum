@@ -23,3 +23,7 @@ ld2410.py
 node_modules/
 __pycache__/
 .venv/
+
+# Release signing (back these up separately; never commit)
+lumbre-upload.jks
+keystore.properties

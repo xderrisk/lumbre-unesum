@@ -116,7 +116,13 @@ class MediaRepository(private val context: Context) {
             }
 
             override fun onCancelled(error: DatabaseError) {
-                close(error.toException())
+                // A permission-denied right after anonymous sign-in is a
+                // transient auth-propagation race: keep the listener
+                // registered and the SDK retries once the token lands.
+                // Closing the flow here would kill TV sync until restart.
+                if (error.code != DatabaseError.PERMISSION_DENIED) {
+                    close(error.toException())
+                }
             }
         }
         ref.addValueEventListener(listener)
@@ -129,6 +135,8 @@ class MediaRepository(private val context: Context) {
         if (auth.currentUser == null) {
             auth.signInAnonymously().await()
         }
+        // Prime the ID token so RTDB/Storage auth is warm before listening.
+        auth.currentUser?.getIdToken(true)?.await()
     }
 
     /**
