@@ -58,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -99,6 +100,7 @@ import ec.edu.unesum.lumbre.ui.LumbreViewModel
 import ec.edu.unesum.lumbre.ui.TvScreen
 import ec.edu.unesum.lumbre.data.MediaManifestEntry
 import ec.edu.unesum.lumbre.ui.theme.LumbreTheme
+import ec.edu.unesum.lumbre.ui.theme.statusCardColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -119,10 +121,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-private val OccupiedColor = Color(0xFFE57373) // RED_400
-private val FreeColor = Color(0xFF81C784) // GREEN_400
-private val DisconnectedColor = Color(0xFFBDBDBD) // GREY_400
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -314,14 +312,10 @@ fun sensorStatusText(status: SensorStatus): String = stringResource(
 
 @Composable
 fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit) {
-    val background = when (sensor.status) {
-        SensorStatus.OCCUPIED -> OccupiedColor
-        SensorStatus.FREE -> FreeColor
-        SensorStatus.DISCONNECTED -> DisconnectedColor
-    }
+    val colors = statusCardColors(sensor.status, androidx.compose.foundation.isSystemInDarkTheme())
     val statusText = sensorStatusText(sensor.status)
     Card(
-        colors = CardDefaults.cardColors(containerColor = background),
+        colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
         modifier = Modifier.aspectRatio(1.2f),
     ) {
         Column(
@@ -564,6 +558,7 @@ fun MediaManagerScreen(onBack: () -> Unit) {
         }
     }
 
+    Surface(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -689,6 +684,7 @@ fun MediaManagerScreen(onBack: () -> Unit) {
                 },
             )
         }
+    }
     }
 }
 

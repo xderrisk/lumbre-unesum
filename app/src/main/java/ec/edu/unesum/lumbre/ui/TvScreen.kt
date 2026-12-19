@@ -54,6 +54,7 @@ import ec.edu.unesum.lumbre.sensorStatusText
 import ec.edu.unesum.lumbre.data.MediaEntry
 import ec.edu.unesum.lumbre.model.Sensor
 import ec.edu.unesum.lumbre.model.SensorStatus
+import ec.edu.unesum.lumbre.ui.theme.statusCardColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -124,13 +125,9 @@ fun TvScreen(
 
 @Composable
 private fun TvSensorCard(sensor: Sensor) {
-    val background = when (sensor.status) {
-        SensorStatus.OCCUPIED -> Color(0xFFE57373)
-        SensorStatus.FREE -> Color(0xFF81C784)
-        SensorStatus.DISCONNECTED -> Color(0xFFBDBDBD)
-    }
+    val colors = statusCardColors(sensor.status, androidx.compose.foundation.isSystemInDarkTheme())
     Card(
-        colors = CardDefaults.cardColors(containerColor = background),
+        colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
         modifier = Modifier.aspectRatio(1.2f),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
