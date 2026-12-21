@@ -13,6 +13,14 @@
       ".read": true,
       ".write": "auth != null && auth.token.admin === true"
     },
+    "docentes": {
+      ".read": true,
+      ".write": "auth != null && auth.token.admin === true"
+    },
+    "docenteAssignments": {
+      ".read": true,
+      ".write": "auth != null && auth.token.admin === true"
+    },
     "assignments": {
       ".read": true,
       ".write": "auth != null && auth.token.admin === true"

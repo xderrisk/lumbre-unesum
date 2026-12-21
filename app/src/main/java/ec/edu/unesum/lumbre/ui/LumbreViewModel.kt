@@ -2,6 +2,7 @@ package ec.edu.unesum.lumbre.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ec.edu.unesum.lumbre.data.DocentesRepository
 import ec.edu.unesum.lumbre.data.ParalelosRepository
 import ec.edu.unesum.lumbre.data.SensorRepository
 import ec.edu.unesum.lumbre.model.Sensor
@@ -37,6 +38,7 @@ class LumbreViewModel(
     val state: StateFlow<UiState> = _state
 
     private val paralelosRepository = ParalelosRepository()
+    private val docentesRepository = DocentesRepository()
 
     // Tick driving status re-derivation; onResume() pokes it so returning
     // to the foreground recomputes immediately instead of waiting one cycle.
@@ -62,8 +64,9 @@ class LumbreViewModel(
                 tick,
                 repository.observeConnected(),
                 paralelosRepository.observeAssignments(),
-            ) { raw, now, connected, assignments ->
-                buildSensors(raw.sensors, raw.readings, statusNowMs(now, connected, lastDataAt.value), assignments) to connected
+                docentesRepository.observeTeacherAssignments(),
+            ) { raw, now, connected, assignments, teacherAssignments ->
+                buildSensors(raw.sensors, raw.readings, statusNowMs(now, connected, lastDataAt.value), assignments, teacherAssignments) to connected
             }.catch {
                 _state.update { it.copy(isLoading = false, connectionFailed = true) }
             }.collect { (sensors, connected) ->

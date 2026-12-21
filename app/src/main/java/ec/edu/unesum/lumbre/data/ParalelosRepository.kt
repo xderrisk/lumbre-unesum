@@ -112,6 +112,16 @@ class ParalelosRepository {
         }
     }
 
+    /** Sensors that still exist and are not blocked (orphan assignments don't count). */
+    private suspend fun activeSensorIds(): Set<String> {
+        val snapshot = database.getReference("sensors").get().await()
+        return snapshot.children.mapNotNull { child ->
+            @Suppress("UNCHECKED_CAST")
+            val value = child.value as? Map<String, Any?>
+            if (value?.get("blocked") == true) null else child.key
+        }.toSet()
+    }
+
     private suspend fun currentAssignments(): Map<String, SensorAssignment> {
         val snapshot = database.getReference("assignments").get().await()
         val result = mutableMapOf<String, SensorAssignment>()
@@ -125,7 +135,8 @@ class ParalelosRepository {
                 parallelName = value["paralelo"] as? String ?: continue,
             )
         }
-        return result
+        val activeIds = activeSensorIds()
+        return result.filterKeys { it in activeIds }
     }
 
     suspend fun addGrade(rawName: String) {

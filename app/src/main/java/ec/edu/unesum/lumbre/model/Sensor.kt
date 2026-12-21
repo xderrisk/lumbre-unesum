@@ -27,7 +27,60 @@ data class Sensor(
     val owner: String? = null,
     /** Label of the grade+parallel currently assigned to this lab, if any. */
     val assignmentLabel: String? = null,
+    /** Label of the teacher currently assigned to this lab, if any. */
+    val teacherLabel: String? = null,
 )
+
+/** One subject a teacher can teach, nested inside the teacher catalog entry. */
+data class TeacherSubject(
+    val id: String,
+    val name: String,
+    val orden: Int,
+)
+
+/** One teacher in the catalog, with every subject they can teach. */
+data class Teacher(
+    val id: String,
+    val name: String,
+    val subjects: List<TeacherSubject> = emptyList(),
+)
+
+/** Current teacher assignment for one lab/sensor (one teacher per lab). */
+data class TeacherAssignment(
+    val teacherId: String,
+    val teacherName: String,
+    val subject: String,
+    val subjectId: String = "",
+) {
+    val label: String get() = "$teacherName · $subject"
+}
+
+/**
+ * Normalizes the legacy single-subject field (`materia`) into a subject list,
+ * so teachers written before subjects were nested keep working unchanged.
+ */
+fun legacySubjects(materia: String?): List<TeacherSubject> {
+    val name = materia?.trim().orEmpty()
+    if (name.isEmpty()) return emptyList()
+    return listOf(TeacherSubject(id = slugify(name), name = name, orden = 1))
+}
+
+/** Subjects ordered by stored order, then name. */
+fun sortSubjects(subjects: List<TeacherSubject>): List<TeacherSubject> =
+    subjects.sortedWith(compareBy<TeacherSubject> { it.orden }.thenBy { it.name.lowercase() })
+
+/** Teachers ordered alphabetically by name. */
+fun sortTeachers(teachers: List<Teacher>): List<Teacher> =
+    teachers.sortedBy { it.name.lowercase() }
+
+fun isTeacherInUse(assignments: Map<String, TeacherAssignment>, teacherId: String): Boolean =
+    assignments.values.any { it.teacherId == teacherId }
+
+fun isSubjectInUse(
+    assignments: Map<String, TeacherAssignment>,
+    teacherId: String,
+    subjectId: String,
+): Boolean = assignments.values.any { it.teacherId == teacherId && it.subjectId == subjectId }
 
 /** One parallel (section) inside a grade, e.g. "A" in "Primero A". */
 data class ParallelGroup(
@@ -69,6 +122,18 @@ fun sortGrades(grades: List<GradeGroup>): List<GradeGroup> =
 fun sortParallels(parallels: List<ParallelGroup>): List<ParallelGroup> =
     parallels.sortedWith(compareBy<ParallelGroup> { it.orden }.thenBy { it.name.lowercase() })
 
+/**
+ * Assignments that belong to sensors which still exist and are not blocked.
+ * Orphaned assignments (left behind when a lab was deleted before unlink
+ * cleaned them up) must not block catalog deletions.
+ */
+fun <T> activeAssignments(
+    assignments: Map<String, T>,
+    sensors: Map<String, SensorMeta>,
+): Map<String, T> = assignments.filterKeys { sensorId ->
+    sensors[sensorId]?.blocked == false
+}
+
 fun isGradeInUse(assignments: Map<String, SensorAssignment>, gradeId: String): Boolean =
     assignments.values.any { it.gradeId == gradeId }
 
@@ -107,6 +172,7 @@ fun buildSensors(
     readings: Map<String, DeviceReading>,
     nowMs: Long,
     assignments: Map<String, SensorAssignment> = emptyMap(),
+    teacherAssignments: Map<String, TeacherAssignment> = emptyMap(),
 ): List<Sensor> = sensors.entries.mapNotNull { (sensorId, meta) ->
     val deviceId = normalizeMac(meta.deviceId)
     if (meta.blocked || sensorId != "device_$deviceId") {
@@ -118,6 +184,7 @@ fun buildSensors(
             status = deriveStatus(readings[sensorId], nowMs),
             owner = meta.owner,
             assignmentLabel = assignments[sensorId]?.label,
+            teacherLabel = teacherAssignments[sensorId]?.label,
         )
     }
 }

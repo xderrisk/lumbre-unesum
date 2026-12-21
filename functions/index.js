@@ -186,6 +186,10 @@ exports.unlinkDevice = onRequest({ invoker: "public" }, async (req, res) => {
       metaRef.remove(),
       admin.database().ref(`device_data/${deviceUid}`).remove(),
       admin.database().ref(`user_devices/${userUid}/${deviceUid}`).remove(),
+      // Clean up grade/parallel and teacher assignments so orphaned rows
+      // do not block later catalog deletions (the app also filters them).
+      admin.database().ref(`assignments/${deviceUid}`).remove(),
+      admin.database().ref(`docenteAssignments/${deviceUid}`).remove(),
     ]);
 
     return res.status(200).json({ ok: true, device_uid: deviceUid });

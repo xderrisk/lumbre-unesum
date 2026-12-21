@@ -7,6 +7,15 @@ import ec.edu.unesum.lumbre.model.SensorStatus
 import ec.edu.unesum.lumbre.model.GradeGroup
 import ec.edu.unesum.lumbre.model.ParallelGroup
 import ec.edu.unesum.lumbre.model.SensorAssignment
+import ec.edu.unesum.lumbre.model.Teacher
+import ec.edu.unesum.lumbre.model.TeacherAssignment
+import ec.edu.unesum.lumbre.model.TeacherSubject
+import ec.edu.unesum.lumbre.model.isSubjectInUse
+import ec.edu.unesum.lumbre.model.isTeacherInUse
+import ec.edu.unesum.lumbre.model.legacySubjects
+import ec.edu.unesum.lumbre.model.sortSubjects
+import ec.edu.unesum.lumbre.model.sortTeachers
+import ec.edu.unesum.lumbre.model.activeAssignments
 import ec.edu.unesum.lumbre.model.buildSensors
 import ec.edu.unesum.lumbre.model.isGradeInUse
 import ec.edu.unesum.lumbre.model.isParallelInUse
@@ -123,6 +132,75 @@ class SensorLogicTest {
         assertTrue(isParallelInUse(assignments, "quinto", "c"))
         assertTrue(!isGradeInUse(assignments, "primero"))
         assertTrue(!isParallelInUse(assignments, "quinto", "a"))
+    }
+
+    @Test
+    fun teachers_sortedAndInUse() {
+        val teachers = sortTeachers(
+            listOf(
+                Teacher("zoe", "Zoe", listOf(TeacherSubject("fisica", "Física", 1))),
+                Teacher("ana", "Ana", listOf(TeacherSubject("matematicas", "Matemáticas", 1))),
+            ),
+        )
+        assertEquals(listOf("ana", "zoe"), teachers.map { it.id })
+
+        val assignments = mapOf("device_X" to TeacherAssignment("ana", "Ana", "Matemáticas"))
+        assertTrue(isTeacherInUse(assignments, "ana"))
+        assertTrue(!isTeacherInUse(assignments, "zoe"))
+        assertEquals("Ana · Matemáticas", assignments.getValue("device_X").label)
+    }
+
+    @Test
+    fun legacySubjects_normalizeSingleSubject() {
+        assertEquals(
+            listOf(TeacherSubject("matematicas", "Matemáticas", 1)),
+            legacySubjects("Matemáticas"),
+        )
+        assertTrue(legacySubjects("  ").isEmpty())
+        assertTrue(legacySubjects(null).isEmpty())
+    }
+
+    @Test
+    fun subjects_sortedAndInUse() {
+        val subjects = sortSubjects(
+            listOf(
+                TeacherSubject("fisica", "Física", orden = 2),
+                TeacherSubject("matematicas", "Matemáticas", orden = 1),
+            ),
+        )
+        assertEquals(listOf("matematicas", "fisica"), subjects.map { it.id })
+
+        val assignments = mapOf(
+            "device_X" to TeacherAssignment("ana", "Ana", "Matemáticas", subjectId = "matematicas"),
+        )
+        assertTrue(isSubjectInUse(assignments, "ana", "matematicas"))
+        assertTrue(!isSubjectInUse(assignments, "ana", "fisica"))
+    }
+
+    @Test
+    fun buildSensors_includesTeacherLabel() {
+        val sensors = mapOf(
+            "device_AA:BB:CC:DD:EE:FF" to SensorMeta(deviceId = "AABBCCDDEEFF", name = "Lab 1"),
+        )
+        val teacherAssignments = mapOf(
+            "device_AA:BB:CC:DD:EE:FF" to TeacherAssignment("ana", "Ana", "Matemáticas"),
+        )
+        val result = buildSensors(sensors, emptyMap(), 1_000_000L, teacherAssignments = teacherAssignments)
+        assertEquals("Ana · Matemáticas", result[0].teacherLabel)
+    }
+
+    @Test
+    fun activeAssignments_dropsOrphansAndBlocked() {
+        val sensors = mapOf(
+            "device_LIVE" to SensorMeta(deviceId = "001122334455"),
+            "device_BLOCKED" to SensorMeta(deviceId = "667788990011", blocked = true),
+        )
+        val assignments = mapOf(
+            "device_LIVE" to "live",
+            "device_BLOCKED" to "blocked",
+            "device_GONE" to "orphan",
+        )
+        assertEquals(mapOf("device_LIVE" to "live"), activeAssignments(assignments, sensors))
     }
 
     @Test

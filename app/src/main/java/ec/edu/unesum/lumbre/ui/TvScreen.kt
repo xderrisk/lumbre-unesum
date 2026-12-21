@@ -128,7 +128,7 @@ private fun TvSensorCard(sensor: Sensor) {
     val colors = statusCardColors(sensor.status, androidx.compose.foundation.isSystemInDarkTheme())
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
-        modifier = Modifier.aspectRatio(1.2f),
+        modifier = Modifier.aspectRatio(0.95f),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
@@ -145,6 +145,15 @@ private fun TvSensorCard(sensor: Sensor) {
                         text = it,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+                sensor.teacherLabel?.let {
+                    Text(
+                        text = it,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyLarge,
                     )
                 }
                 Text(

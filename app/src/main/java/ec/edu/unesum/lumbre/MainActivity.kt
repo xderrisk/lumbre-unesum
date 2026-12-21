@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image as ImageIcon
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Upload
@@ -91,18 +92,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ec.edu.unesum.lumbre.data.MediaEntry
+import ec.edu.unesum.lumbre.data.DocentesRepository
 import ec.edu.unesum.lumbre.data.MediaRepository
 import ec.edu.unesum.lumbre.data.ParalelosRepository
+import ec.edu.unesum.lumbre.data.SensorRepository
 import ec.edu.unesum.lumbre.model.Sensor
 import ec.edu.unesum.lumbre.model.SensorAssignment
 import ec.edu.unesum.lumbre.model.SensorStatus
+import ec.edu.unesum.lumbre.model.TeacherAssignment
 import ec.edu.unesum.lumbre.model.isGradeInUse
+import ec.edu.unesum.lumbre.model.isSubjectInUse
+import ec.edu.unesum.lumbre.model.isTeacherInUse
 import ec.edu.unesum.lumbre.model.isParallelInUse
 import ec.edu.unesum.lumbre.ui.LoginResult
 import ec.edu.unesum.lumbre.ui.LumbreViewModel
@@ -169,16 +176,19 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     var showAddDevice by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
     var showParallels by remember { mutableStateOf(false) }
+    var showTeachers by remember { mutableStateOf(false) }
     var pendingAssignSensor by remember { mutableStateOf<Sensor?>(null) }
+    var pendingTeacherSensor by remember { mutableStateOf<Sensor?>(null) }
     // System back from Media/Parallels returns to the classroom grid instead of exiting.
     BackHandler(enabled = showMedia && state.isAdmin) { showMedia = false }
     BackHandler(enabled = showParallels && state.isAdmin) { showParallels = false }
+    BackHandler(enabled = showTeachers && state.isAdmin) { showTeachers = false }
     var showLogoutPrompt by remember { mutableStateOf(false) }
     // System back on the main screen while logged in as admin asks first.
     // Excludes Parallels too: its own handler above must win there, otherwise
     // this later-registered handler swallows back and shows nothing (the
     // prompt dialog is not composed while Parallels is on screen).
-    BackHandler(enabled = state.isAdmin && !showMedia && !showParallels) { showLogoutPrompt = true }
+    BackHandler(enabled = state.isAdmin && !showMedia && !showParallels && !showTeachers) { showLogoutPrompt = true }
     val snackbarHostState = remember { SnackbarHostState() }
     val connectionFailedText = stringResource(R.string.connection_failed)
     val errorLabel = stringResource(R.string.error_label)
@@ -209,6 +219,10 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         ParallelsManagerScreen(onBack = { showParallels = false })
         return
     }
+    if (showTeachers && state.isAdmin) {
+        TeachersManagerScreen(onBack = { showTeachers = false })
+        return
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -223,6 +237,9 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                         }
                         IconButton(onClick = { showParallels = true }) {
                             Icon(Icons.Filled.School, contentDescription = stringResource(R.string.manage_parallels))
+                        }
+                        IconButton(onClick = { showTeachers = true }) {
+                            Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.manage_teachers))
                         }
                         IconButton(onClick = { showAddDevice = true }) {
                             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
@@ -271,6 +288,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                             showDelete = state.isAdmin,
                             onDelete = { viewModel.deleteDevice(sensor) },
                             onAssign = { pendingAssignSensor = sensor },
+                            onAssignTeacher = { pendingTeacherSensor = sensor },
                         )
                     }
                 }
@@ -306,6 +324,9 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     pendingAssignSensor?.let { sensor ->
         AssignParaleloDialog(sensor = sensor, onDismiss = { pendingAssignSensor = null })
     }
+    pendingTeacherSensor?.let { sensor ->
+        AssignTeacherDialog(sensor = sensor, onDismiss = { pendingTeacherSensor = null })
+    }
 
     if (showLogin) {
         LoginDialog(
@@ -339,32 +360,59 @@ fun sensorStatusText(status: SensorStatus): String = stringResource(
 )
 
 @Composable
-fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit, onAssign: () -> Unit = {}) {
+fun SensorCard(
+    sensor: Sensor,
+    showDelete: Boolean,
+    onDelete: () -> Unit,
+    onAssign: () -> Unit = {},
+    onAssignTeacher: () -> Unit = {},
+) {
     val colors = statusCardColors(sensor.status, androidx.compose.foundation.isSystemInDarkTheme())
     val statusText = sensorStatusText(sensor.status)
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
-        modifier = Modifier.aspectRatio(1.2f),
+        modifier = Modifier.aspectRatio(0.85f),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
         ) {
             Text(
+                text = sensor.name,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+            )
+            Text(
                 text = buildString {
-                    append(sensor.name)
-                    sensor.assignmentLabel?.let { append(" · ").append(it) }
-                    append(": ")
+                    sensor.assignmentLabel?.let { append(it).append(": ") }
                     append(statusText)
                 },
                 textAlign = TextAlign.Center,
-                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
             )
+            sensor.teacherLabel?.let {
+                Text(
+                    text = it,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                )
+            }
             if (showDelete) {
                 Row {
                     IconButton(onClick = onAssign) {
                         Icon(Icons.Filled.School, contentDescription = stringResource(R.string.assign_parallel))
+                    }
+                    IconButton(onClick = onAssignTeacher) {
+                        Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.assign_teacher))
                     }
                     IconButton(onClick = onDelete) {
                         Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_device))
@@ -783,6 +831,10 @@ fun ParallelsManagerScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var catalog by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.GradeGroup>>(emptyList()) }
     var assignments by remember { mutableStateOf<Map<String, SensorAssignment>>(emptyMap()) }
+    var activeSensorIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val activeAssignments = remember(assignments, activeSensorIds) {
+        assignments.filterKeys { it in activeSensorIds }
+    }
     var errorText by remember { mutableStateOf<String?>(null) }
     var showAddGrade by remember { mutableStateOf(false) }
     var addParallelGradeId by remember { mutableStateOf<String?>(null) }
@@ -793,6 +845,11 @@ fun ParallelsManagerScreen(onBack: () -> Unit) {
         try {
             coroutineScope {
                 launch { repository.observeCatalog().collect { catalog = it } }
+                launch {
+                    SensorRepository().observeRaw().collect { raw ->
+                        activeSensorIds = raw.sensors.filterValues { !it.blocked }.keys
+                    }
+                }
                 repository.observeAssignments().collect { assignments = it }
             }
         } catch (e: CancellationException) {
@@ -871,7 +928,7 @@ fun ParallelsManagerScreen(onBack: () -> Unit) {
                                     }
                                     IconButton(
                                         onClick = {
-                                            if (isGradeInUse(assignments, grade.id)) {
+                                            if (isGradeInUse(activeAssignments, grade.id)) {
                                                 errorText = gradeInUseText
                                             } else {
                                                 scope.launch {
@@ -895,7 +952,7 @@ fun ParallelsManagerScreen(onBack: () -> Unit) {
                                         Text(parallel.name, modifier = Modifier.weight(1f))
                                         IconButton(
                                             onClick = {
-                                                if (isParallelInUse(assignments, grade.id, parallel.id)) {
+                                                if (isParallelInUse(activeAssignments, grade.id, parallel.id)) {
                                                     errorText = parallelInUseText
                                                 } else {
                                                     scope.launch {
@@ -1049,6 +1106,373 @@ fun AssignParaleloDialog(sensor: Sensor, onDismiss: () -> Unit) {
                             repository.setAssignment(
                                 sensor.id,
                                 SensorAssignment(grade.id, grade.name, parallel.id, parallel.name),
+                            )
+                            onDismiss()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            errorText = e.message
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun TeacherInputDialog(
+    onDismiss: () -> Unit,
+    onConfirm: suspend (String, String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_teacher)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.teacher_name_label)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = subject,
+                    onValueChange = { subject = it },
+                    label = { Text(stringResource(R.string.teacher_subject_label)) },
+                    singleLine = true,
+                )
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && name.isNotBlank() && subject.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        error = try {
+                            onConfirm(name.trim(), subject.trim())
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.message
+                        }
+                        busy = false
+                        if (error == null) onDismiss()
+                    }
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+/** Admin-only teacher catalog: add/remove teachers (blocked while assigned). */
+@Composable
+fun TeachersManagerScreen(onBack: () -> Unit) {
+    val repository = remember { DocentesRepository() }
+    val scope = rememberCoroutineScope()
+    var teachers by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.Teacher>>(emptyList()) }
+    var assignments by remember { mutableStateOf<Map<String, TeacherAssignment>>(emptyMap()) }
+    var activeSensorIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val activeAssignments = remember(assignments, activeSensorIds) {
+        assignments.filterKeys { it in activeSensorIds }
+    }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var showAddTeacher by remember { mutableStateOf(false) }
+    var addSubjectTeacherId by remember { mutableStateOf<String?>(null) }
+    val teacherInUseText = stringResource(R.string.teacher_in_use)
+    val subjectInUseText = stringResource(R.string.subject_in_use)
+
+    LaunchedEffect(Unit) {
+        try {
+            coroutineScope {
+                launch { repository.observeTeachers().collect { teachers = it } }
+                launch {
+                    SensorRepository().observeRaw().collect { raw ->
+                        activeSensorIds = raw.sensors.filterValues { !it.blocked }.keys
+                    }
+                }
+                repository.observeTeacherAssignments().collect { assignments = it }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
+                Text(
+                    text = stringResource(R.string.manage_teachers_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            }
+            Button(
+                onClick = { showAddTeacher = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.add_teacher))
+            }
+            errorText?.let { Text(it) }
+            if (teachers.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(72.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.no_teachers_yet),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(teachers, key = { it.id }) { teacher ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = teacher.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(onClick = { addSubjectTeacherId = teacher.id }) {
+                                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_subject))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (isTeacherInUse(activeAssignments, teacher.id)) {
+                                                errorText = teacherInUseText
+                                            } else {
+                                                scope.launch {
+                                                    try {
+                                                        repository.deleteTeacher(teacher.id)
+                                                        errorText = null
+                                                    } catch (e: CancellationException) {
+                                                        throw e
+                                                    } catch (e: Exception) {
+                                                        errorText = e.message
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_teacher))
+                                    }
+                                }
+                                if (teacher.subjects.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.no_subjects_yet),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                teacher.subjects.forEach { subject ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(subject.name, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                                        IconButton(
+                                            onClick = {
+                                                if (isSubjectInUse(activeAssignments, teacher.id, subject.id)) {
+                                                    errorText = subjectInUseText
+                                                } else {
+                                                    scope.launch {
+                                                        try {
+                                                            repository.deleteTeacherSubject(teacher.id, subject.id)
+                                                            errorText = null
+                                                        } catch (e: CancellationException) {
+                                                            throw e
+                                                        } catch (e: Exception) {
+                                                            errorText = e.message
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_subject))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddTeacher) {
+        TeacherInputDialog(
+            onDismiss = { showAddTeacher = false },
+            onConfirm = { name, subject ->
+                repository.addTeacher(name, subject)
+                errorText = null
+            },
+        )
+    }
+    addSubjectTeacherId?.let { teacherId ->
+        NameInputDialog(
+            title = stringResource(R.string.add_subject),
+            label = stringResource(R.string.subject_name_label),
+            onDismiss = { addSubjectTeacherId = null },
+            onConfirm = { name ->
+                repository.addTeacherSubject(teacherId, name)
+                errorText = null
+                null
+            },
+        )
+    }
+}
+
+/** Admin dialog to set (or clear) the teacher currently using a lab. */
+@Composable
+fun AssignTeacherDialog(sensor: Sensor, onDismiss: () -> Unit) {
+    val repository = remember { DocentesRepository() }
+    val scope = rememberCoroutineScope()
+    var teachers by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.Teacher>>(emptyList()) }
+    var assignments by remember { mutableStateOf<Map<String, TeacherAssignment>>(emptyMap()) }
+    var selectedTeacherId by remember { mutableStateOf<String?>(null) }
+    var selectedSubjectId by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            coroutineScope {
+                launch { repository.observeTeachers().collect { teachers = it } }
+                repository.observeTeacherAssignments().collect { assignments = it }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message
+        }
+    }
+
+    val current = assignments[sensor.id]
+    val selected = teachers.find { it.id == selectedTeacherId }
+    val selectedSubject = selected?.subjects?.find { it.id == selectedSubjectId }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(sensor.name) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (teachers.isEmpty()) {
+                    Text(stringResource(R.string.no_teachers_yet))
+                }
+                teachers.forEach { teacher ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selectedTeacherId == teacher.id,
+                            onClick = {
+                                selectedTeacherId = teacher.id
+                                selectedSubjectId = null
+                            },
+                        )
+                        Text(teacher.name)
+                    }
+                    if (selectedTeacherId == teacher.id) {
+                        if (teacher.subjects.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.no_subjects_yet),
+                                modifier = Modifier.padding(start = 24.dp),
+                            )
+                        }
+                        teacher.subjects.forEach { subject ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 24.dp),
+                            ) {
+                                RadioButton(
+                                    selected = selectedSubjectId == subject.id,
+                                    onClick = { selectedSubjectId = subject.id },
+                                )
+                                Text(subject.name)
+                            }
+                        }
+                    }
+                }
+                current?.let {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    repository.clearTeacherAssignment(sensor.id)
+                                    onDismiss()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    errorText = e.message
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.clear_teacher))
+                    }
+                }
+                errorText?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selected != null && selectedSubject != null,
+                onClick = {
+                    val teacher = selected ?: return@TextButton
+                    val subject = selectedSubject ?: return@TextButton
+                    scope.launch {
+                        try {
+                            repository.setTeacherAssignment(
+                                sensor.id,
+                                TeacherAssignment(teacher.id, teacher.name, subject.name, subject.id),
                             )
                             onDismiss()
                         } catch (e: CancellationException) {
