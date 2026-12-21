@@ -42,6 +42,8 @@
     <string name="grade_in_use">This grade is assigned to a lab.</string>
     <string name="parallel_in_use">This parallel is assigned to a lab.</string>
     <string name="manage_admin_title">Admin</string>
+    <string name="session_tab">Session</string>
+    <string name="classrooms_tab">Classrooms</string>
     <string name="manage_teachers">Teachers</string>
     <string name="manage_teachers_title">Manage teachers</string>
     <string name="add_teacher">Add teacher</string>

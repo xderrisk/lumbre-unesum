@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,13 +91,13 @@ fun TvScreen(
     ) {
         Box(
             modifier = Modifier
-                .weight(1.15f)
+                .weight(1f)
                 .fillMaxHeight()
                 .clip(MaterialTheme.shapes.large),
         ) {
             MediaCarousel(mediaEntries)
         }
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        Column(modifier = Modifier.weight(1.35f).fillMaxHeight()) {
             Text(
                 text = stringResource(R.string.classroom_status_title),
                 style = MaterialTheme.typography.displaySmall,
@@ -133,34 +136,45 @@ private fun TvSensorCard(sensor: Sensor) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
                 Text(
                     text = sensor.name,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                sensor.assignmentLabel?.let {
-                    Text(
-                        text = it,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.content.copy(alpha = 0.18f),
+                    contentColor = colors.content,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = sensorStatusText(sensor.status),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            ),
+                        )
+                    }
                 }
-                sensor.teacherLabel?.let {
+                val metadata = listOfNotNull(sensor.assignmentLabel, sensor.teacherLabel).joinToString(" · ")
+                if (metadata.isNotEmpty()) {
                     Text(
-                        text = it,
+                        text = metadata,
                         textAlign = TextAlign.Center,
                         maxLines = 3,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.content.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                Text(
-                    text = sensorStatusText(sensor.status),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleLarge,
-                )
             }
         }
     }

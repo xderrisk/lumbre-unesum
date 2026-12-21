@@ -42,6 +42,8 @@
     <string name="grade_in_use">Este grado está asignado a un laboratorio.</string>
     <string name="parallel_in_use">Este paralelo está asignado a un laboratorio.</string>
     <string name="manage_admin_title">Administrar</string>
+    <string name="session_tab">Sesión</string>
+    <string name="classrooms_tab">Aulas</string>
     <string name="manage_teachers">Docentes</string>
     <string name="manage_teachers_title">Administrar docentes</string>
     <string name="add_teacher">Agregar docente</string>

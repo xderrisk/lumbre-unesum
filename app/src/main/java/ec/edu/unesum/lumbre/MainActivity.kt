@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image as ImageIcon
@@ -63,6 +67,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -88,6 +93,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -120,6 +126,7 @@ import ec.edu.unesum.lumbre.model.isTeacherInUse
 import ec.edu.unesum.lumbre.model.isParallelInUse
 import ec.edu.unesum.lumbre.ui.LoginResult
 import ec.edu.unesum.lumbre.ui.LumbreViewModel
+import ec.edu.unesum.lumbre.ui.UiState
 import ec.edu.unesum.lumbre.ui.TvScreen
 import ec.edu.unesum.lumbre.data.MediaManifestEntry
 import ec.edu.unesum.lumbre.ui.theme.LumbreTheme
@@ -181,36 +188,19 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     }
     var showLogin by remember { mutableStateOf(false) }
     var showAddDevice by remember { mutableStateOf(false) }
-    var showMedia by remember { mutableStateOf(false) }
-    var showParallels by remember { mutableStateOf(false) }
-    var showTeachers by remember { mutableStateOf(false) }
-    var showAdminHome by remember { mutableStateOf(false) }
+    var adminTab by remember { mutableStateOf(AdminTab.CLASSROOMS) }
     var pendingAssignSensor by remember { mutableStateOf<Sensor?>(null) }
     var pendingTeacherSensor by remember { mutableStateOf<Sensor?>(null) }
     var pendingDeleteSensor by remember { mutableStateOf<Sensor?>(null) }
-    // System back from Media/Parallels returns to the classroom grid instead of exiting.
-    BackHandler(enabled = showMedia && state.isAdmin) {
-        showMedia = false
-        showAdminHome = true
+    // System back from any admin tab returns to Classrooms; on Classrooms
+    // it exits the app (the session persists). Dialogs handle back first.
+    BackHandler(enabled = state.isAdmin && adminTab != AdminTab.CLASSROOMS) {
+        adminTab = AdminTab.CLASSROOMS
     }
-    BackHandler(enabled = showParallels && state.isAdmin) {
-        showParallels = false
-        showAdminHome = true
-    }
-    BackHandler(enabled = showTeachers && state.isAdmin) {
-        showTeachers = false
-        showAdminHome = true
-    }
-    // System back from the classrooms grid (admin) returns to admin home;
-    // back on admin home itself exits the app (session persists).
-    BackHandler(enabled = state.isAdmin && !showMedia && !showParallels && !showTeachers && !showAdminHome) {
-        showAdminHome = true
-    }
-    // Admin home is the landing screen whenever an admin session is active
-    // (fresh login or restored on cold start); leaving to the classrooms is
-    // explicit and does not retrigger this while the session stays admin.
+    // Classrooms is the landing tab whenever an admin session is active
+    // (fresh login or restored on cold start).
     LaunchedEffect(state.isAdmin) {
-        showAdminHome = state.isAdmin
+        adminTab = AdminTab.CLASSROOMS
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val connectionFailedText = stringResource(R.string.connection_failed)
@@ -248,109 +238,6 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         )
     }
 
-    if (showMedia && state.isAdmin) {
-        MediaManagerScreen(onBack = {
-            showMedia = false
-            showAdminHome = true
-        })
-        return
-    }
-    if (showParallels && state.isAdmin) {
-        ParallelsManagerScreen(onBack = {
-            showParallels = false
-            showAdminHome = true
-        })
-        return
-    }
-    if (showTeachers && state.isAdmin) {
-        TeachersManagerScreen(onBack = {
-            showTeachers = false
-            showAdminHome = true
-        })
-        return
-    }
-    if (showAdminHome && state.isAdmin) {
-        AdminHomeScreen(
-            email = state.email,
-            onOpenMedia = { showMedia = true },
-            onOpenParallels = { showParallels = true },
-            onOpenTeachers = { showTeachers = true },
-            onOpenClassrooms = { showAdminHome = false },
-            onLogout = { viewModel.logout() },
-        )
-        return
-    }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (state.isAdmin) R.string.manage_classrooms_title
-                            else R.string.classroom_status_title,
-                        ),
-                    )
-                },
-                actions = {
-                    // Admin management lives on the admin home; the grid top
-                    // bar keeps only Add device (admin) / login (visitors).
-                    if (state.isAdmin) {
-                        IconButton(onClick = { showAddDevice = true }) {
-                            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
-                        }
-                    } else {
-                        IconButton(onClick = { showLogin = true }) {
-                            Icon(Icons.Filled.Login, contentDescription = stringResource(R.string.login))
-                        }
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (!state.isConnected && !state.isLoading) {
-                Text(
-                    text = stringResource(R.string.waiting_connection),
-                    textAlign = TextAlign.Center,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-            if (state.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 170.dp),
-                    contentPadding = PaddingValues(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(state.sensors, key = { it.id }) { sensor ->
-                        SensorCard(
-                            sensor = sensor,
-                            showDelete = state.isAdmin,
-                            onDelete = { pendingDeleteSensor = sensor },
-                            onAssign = { pendingAssignSensor = sensor },
-                            onAssignTeacher = { pendingTeacherSensor = sensor },
-                        )
-                    }
-                }
-            }
-            }
-        }
-    }
-
     pendingDeleteSensor?.let { sensor ->
         AlertDialog(
             onDismissRequest = { pendingDeleteSensor = null },
@@ -383,6 +270,103 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         AssignTeacherDialog(sensor = sensor, onDismiss = { pendingTeacherSensor = null })
     }
 
+    if (state.isAdmin) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                NavigationBar {
+                    AdminTabItem(AdminTab.CLASSROOMS, adminTab, Icons.Filled.GridView, stringResource(R.string.classrooms_tab)) { adminTab = it }
+                    AdminTabItem(AdminTab.MEDIA, adminTab, Icons.Filled.PhotoLibrary, stringResource(R.string.manage_media)) { adminTab = it }
+                    AdminTabItem(AdminTab.PARALLELS, adminTab, Icons.Filled.School, stringResource(R.string.manage_parallels)) { adminTab = it }
+                    AdminTabItem(AdminTab.TEACHERS, adminTab, Icons.Filled.Person, stringResource(R.string.manage_teachers)) { adminTab = it }
+                    AdminTabItem(AdminTab.SESSION, adminTab, Icons.Filled.AccountCircle, stringResource(R.string.session_tab)) { adminTab = it }
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                when (adminTab) {
+                    AdminTab.SESSION -> AdminHomeScreen(
+                        email = state.email,
+                        onLogout = { viewModel.logout() },
+                    )
+                    AdminTab.MEDIA -> MediaManagerScreen()
+                    AdminTab.PARALLELS -> ParallelsManagerScreen()
+                    AdminTab.TEACHERS -> TeachersManagerScreen()
+                    AdminTab.CLASSROOMS -> Column(Modifier.fillMaxSize()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.manage_classrooms_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { showAddDevice = true }) {
+                                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
+                            }
+                        }
+                        ClassroomGridContent(
+                            state = state,
+                            onDelete = { pendingDeleteSensor = it },
+                            onAssign = { pendingAssignSensor = it },
+                            onAssignTeacher = { pendingTeacherSensor = it },
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(
+                            if (state.isAdmin) R.string.manage_classrooms_title
+                            else R.string.classroom_status_title,
+                        ),
+                    )
+                },
+                actions = {
+                    // Admin management lives on the admin home; the grid top
+                    // bar keeps only Add device (admin) / login (visitors).
+                    if (state.isAdmin) {
+                        IconButton(onClick = { showAddDevice = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
+                        }
+                    } else {
+                        IconButton(onClick = { showLogin = true }) {
+                            Icon(Icons.Filled.Login, contentDescription = stringResource(R.string.login))
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            ClassroomGridContent(
+                state = state,
+                onDelete = { pendingDeleteSensor = it },
+                onAssign = { pendingAssignSensor = it },
+                onAssignTeacher = { pendingTeacherSensor = it },
+            )
+        }
+    }
+
     if (showLogin) {
         LoginDialog(
             onDismiss = { showLogin = false },
@@ -391,6 +375,107 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
             },
             onSuccess = { showLogin = false },
         )
+    }
+}
+
+private enum class AdminTab { CLASSROOMS, MEDIA, PARALLELS, TEACHERS, SESSION }
+
+// NavigationBarItem is internal in material3 1.5's Kotlin metadata, so the
+// tab item is built manually: pill indicator + icon + label, M3-style.
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.AdminTabItem(
+    tab: AdminTab,
+    current: AdminTab,
+    icon: ImageVector,
+    label: String,
+    onSelect: (AdminTab) -> Unit,
+) {
+    val selected = current == tab
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = ripple(bounded = false),
+            ) { onSelect(tab) }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                )
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        Text(
+            text = label,
+            maxLines = 1,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+/** Waiting banner + sensor grid, shared by the visitor screen and the admin Classrooms tab. */
+@Composable
+fun ClassroomGridContent(
+    state: UiState,
+    onDelete: (Sensor) -> Unit,
+    onAssign: (Sensor) -> Unit,
+    onAssignTeacher: (Sensor) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (!state.isConnected && !state.isLoading) {
+            Text(
+                text = stringResource(R.string.waiting_connection),
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            if (state.isLoading) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 170.dp),
+                    contentPadding = PaddingValues(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(state.sensors, key = { it.id }) { sensor ->
+                        SensorCard(
+                            sensor = sensor,
+                            showDelete = state.isAdmin,
+                            onDelete = { onDelete(sensor) },
+                            onAssign = { onAssign(sensor) },
+                            onAssignTeacher = { onAssignTeacher(sensor) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -419,10 +504,10 @@ fun SensorCard(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(12.dp),
         ) {
             Text(
                 text = sensor.name,
@@ -431,23 +516,39 @@ fun SensorCard(
                 overflow = TextOverflow.Ellipsis,
                 style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
             )
-            Text(
-                text = buildString {
-                    sensor.assignmentLabel?.let { append(it).append(": ") }
-                    append(statusText)
-                },
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-            )
-            sensor.teacherLabel?.let {
+            Surface(
+                shape = CircleShape,
+                color = colors.content.copy(alpha = 0.18f),
+                contentColor = colors.content,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(colors.content),
+                    )
+                    Text(
+                        text = statusText,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+            }
+            val metadata = listOfNotNull(sensor.assignmentLabel, sensor.teacherLabel).joinToString(" · ")
+            if (metadata.isNotEmpty()) {
                 Text(
-                    text = it,
+                    text = metadata,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                    color = colors.content.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
             if (showDelete) {
@@ -646,7 +747,7 @@ private fun formatSize(bytes: Long): String = when {
 
 /** Admin-only media management: lists what the TV has, uploads and deletes files. */
 @Composable
-fun MediaManagerScreen(onBack: () -> Unit) {
+fun MediaManagerScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember(context) { MediaRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -711,15 +812,10 @@ fun MediaManagerScreen(onBack: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-            }
-            Text(
-                text = stringResource(R.string.manage_media_title),
-                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
-            )
-        }
+        Text(
+            text = stringResource(R.string.manage_media_title),
+            style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+        )
         Button(
             onClick = { picker.launch(arrayOf("image/*", "video/*")) },
             enabled = progressText == null,
@@ -884,7 +980,7 @@ private fun NameInputDialog(
 
 /** Admin-only catalog: grades ordered, parallels ordered inside each grade. */
 @Composable
-fun ParallelsManagerScreen(onBack: () -> Unit) {
+fun ParallelsManagerScreen() {
     val repository = remember { ParalelosRepository() }
     val scope = rememberCoroutineScope()
     var catalog by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.GradeGroup>>(emptyList()) }
@@ -926,15 +1022,10 @@ fun ParallelsManagerScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                }
-                Text(
-                    text = stringResource(R.string.manage_parallels_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-            }
+            Text(
+                text = stringResource(R.string.manage_parallels_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Button(
                 onClick = { showAddGrade = true },
                 modifier = Modifier.fillMaxWidth(),
@@ -1241,7 +1332,7 @@ private fun TeacherInputDialog(
 
 /** Admin-only teacher catalog: add/remove teachers (blocked while assigned). */
 @Composable
-fun TeachersManagerScreen(onBack: () -> Unit) {
+fun TeachersManagerScreen() {
     val repository = remember { DocentesRepository() }
     val scope = rememberCoroutineScope()
     var teachers by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.Teacher>>(emptyList()) }
@@ -1283,15 +1374,10 @@ fun TeachersManagerScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                }
-                Text(
-                    text = stringResource(R.string.manage_teachers_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-            }
+            Text(
+                text = stringResource(R.string.manage_teachers_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Button(
                 onClick = { showAddTeacher = true },
                 modifier = Modifier.fillMaxWidth(),
@@ -1550,28 +1636,10 @@ fun AssignTeacherDialog(sensor: Sensor, onDismiss: () -> Unit) {
     )
 }
 
-@Composable
-private fun AdminShortcutRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(icon, contentDescription = null)
-            Text(label, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-
-/** Main landing screen for admins: shortcuts to every admin section. */
+/** Admin home tab: session summary and the only logout affordance. */
 @Composable
 fun AdminHomeScreen(
     email: String?,
-    onOpenMedia: () -> Unit,
-    onOpenParallels: () -> Unit,
-    onOpenTeachers: () -> Unit,
-    onOpenClassrooms: () -> Unit,
     onLogout: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -1587,10 +1655,6 @@ fun AdminHomeScreen(
                 text = stringResource(R.string.manage_admin_title),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            AdminShortcutRow(Icons.Filled.PhotoLibrary, stringResource(R.string.manage_media_title), onOpenMedia)
-            AdminShortcutRow(Icons.Filled.School, stringResource(R.string.manage_parallels_title), onOpenParallels)
-            AdminShortcutRow(Icons.Filled.Person, stringResource(R.string.manage_teachers_title), onOpenTeachers)
-            AdminShortcutRow(Icons.Filled.GridView, stringResource(R.string.manage_classrooms_title), onOpenClassrooms)
             Spacer(Modifier.weight(1f))
             email?.let {
                 Text(
