@@ -142,7 +142,7 @@ private fun TvSensorCard(sensor: Sensor) {
                 Text(
                     text = sensor.name,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.headlineSmall,
                 )

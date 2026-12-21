@@ -192,6 +192,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     var pendingAssignSensor by remember { mutableStateOf<Sensor?>(null) }
     var pendingTeacherSensor by remember { mutableStateOf<Sensor?>(null) }
     var pendingDeleteSensor by remember { mutableStateOf<Sensor?>(null) }
+    var pendingEditSensor by remember { mutableStateOf<Sensor?>(null) }
     // System back from any admin tab returns to Classrooms; on Classrooms
     // it exits the app (the session persists). Dialogs handle back first.
     BackHandler(enabled = state.isAdmin && adminTab != AdminTab.CLASSROOMS) {
@@ -269,6 +270,18 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     pendingTeacherSensor?.let { sensor ->
         AssignTeacherDialog(sensor = sensor, onDismiss = { pendingTeacherSensor = null })
     }
+    pendingEditSensor?.let { sensor ->
+        EditClassroomDialog(
+            sensor = sensor,
+            onDismiss = { pendingEditSensor = null },
+            onSave = { newName, onResult ->
+                viewModel.renameDevice(sensor, newName) { error ->
+                    onResult(error)
+                    if (error == null) pendingEditSensor = null
+                }
+            },
+        )
+    }
 
     if (state.isAdmin) {
         Scaffold(
@@ -316,6 +329,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                             onDelete = { pendingDeleteSensor = it },
                             onAssign = { pendingAssignSensor = it },
                             onAssignTeacher = { pendingTeacherSensor = it },
+                            onEdit = { pendingEditSensor = it },
                         )
                     }
                 }
@@ -363,6 +377,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                 onDelete = { pendingDeleteSensor = it },
                 onAssign = { pendingAssignSensor = it },
                 onAssignTeacher = { pendingTeacherSensor = it },
+                onEdit = { pendingEditSensor = it },
             )
         }
     }
@@ -441,6 +456,7 @@ fun ClassroomGridContent(
     onDelete: (Sensor) -> Unit,
     onAssign: (Sensor) -> Unit,
     onAssignTeacher: (Sensor) -> Unit,
+    onEdit: (Sensor) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (!state.isConnected && !state.isLoading) {
@@ -471,6 +487,7 @@ fun ClassroomGridContent(
                             onDelete = { onDelete(sensor) },
                             onAssign = { onAssign(sensor) },
                             onAssignTeacher = { onAssignTeacher(sensor) },
+                            onEdit = { onEdit(sensor) },
                         )
                     }
                 }
@@ -495,12 +512,15 @@ fun SensorCard(
     onDelete: () -> Unit,
     onAssign: () -> Unit = {},
     onAssignTeacher: () -> Unit = {},
+    onEdit: () -> Unit = {},
 ) {
     val colors = statusCardColors(sensor.status, androidx.compose.foundation.isSystemInDarkTheme())
     val statusText = sensorStatusText(sensor.status)
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
-        modifier = Modifier.aspectRatio(0.85f),
+        // Taller than square-ish so a two-line name plus pill, metadata and
+        // admin icons still fit without clipping.
+        modifier = Modifier.aspectRatio(0.75f),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -512,9 +532,18 @@ fun SensorCard(
             Text(
                 text = sensor.name,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                // Tapping the name itself opens the rename dialog (admin only).
+                modifier = if (showDelete) {
+                    Modifier.clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { onEdit() }
+                } else {
+                    Modifier
+                },
             )
             Surface(
                 shape = CircleShape,
@@ -566,6 +595,50 @@ fun SensorCard(
             }
         }
     }
+}
+
+@Composable
+fun EditClassroomDialog(
+    sensor: Sensor,
+    onDismiss: () -> Unit,
+    onSave: (String, (String?) -> Unit) -> Unit,
+) {
+    var name by remember { mutableStateOf(sensor.name) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val errorLabel = stringResource(R.string.error_label)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_classroom)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    // linkDevice caps names at 60 chars; stop typing there.
+                    onValueChange = { if (it.length <= 60) name = it },
+                    label = { Text(stringResource(R.string.classroom_name_label)) },
+                    singleLine = true,
+                )
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && name.isNotBlank(),
+                onClick = {
+                    busy = true
+                    onSave(name.trim()) { errorMessage ->
+                        busy = false
+                        error = errorMessage?.let { "$errorLabel: $it" }
+                    }
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable

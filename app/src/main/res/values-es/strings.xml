@@ -64,4 +64,6 @@
     <string name="delete_media_title">¿Eliminar multimedia?</string>
     <string name="delete_media_message">Se quitará el archivo de la TV.</string>
     <string name="error_label">Error</string>
+    <string name="edit_classroom">Editar aula</string>
+    <string name="classroom_name_label">Nombre del aula</string>
 </resources>

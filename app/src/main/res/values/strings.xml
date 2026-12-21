@@ -64,4 +64,6 @@
     <string name="delete_media_title">Delete media?</string>
     <string name="delete_media_message">This will remove the file from the TV.</string>
     <string name="error_label">Error</string>
+    <string name="edit_classroom">Edit classroom</string>
+    <string name="classroom_name_label">Classroom name</string>
 </resources>

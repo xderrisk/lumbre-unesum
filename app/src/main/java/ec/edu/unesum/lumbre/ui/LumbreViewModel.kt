@@ -135,6 +135,20 @@ class LumbreViewModel(
         }
     }
 
+    /** Renames via linkDevice, which updates the name of an existing owned sensor. */
+    fun renameDevice(sensor: Sensor, name: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                repository.linkDevice(sensor.id, name.trim())
+                onResult(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(e.message)
+            }
+        }
+    }
+
     fun deleteDevice(sensor: Sensor) {
         viewModelScope.launch {
             try {
