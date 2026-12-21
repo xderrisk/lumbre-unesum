@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">Lumbre</string>
     <string name="classroom_status_title">Estado de aulas</string>
+    <string name="manage_classrooms_title">Administrar aulas</string>
     <string name="admin_login_title">Inicio de sesión de administrador</string>
     <string name="email_label">Correo</string>
     <string name="password_label">Contraseña</string>
@@ -11,12 +12,11 @@
     <string name="add_device_title">Registrar dispositivo</string>
     <string name="add_device">Agregar dispositivo</string>
     <string name="device_mac_label">MAC del dispositivo</string>
+    <string name="invalid_mac">MAC inválida (usa AA:BB:CC:DD:EE:FF)</string>
     <string name="device_name_label">Nombre del dispositivo</string>
     <string name="register">Registrar</string>
     <string name="delete_device">Eliminar</string>
     <string name="logout">Cerrar sesión</string>
-    <string name="logout_confirm_title">¿Cerrar sesión?</string>
-    <string name="logout_confirm_message">¿Quieres cerrar sesión?</string>
     <string name="status_occupied">Ocupado</string>
     <string name="status_free">Libre</string>
     <string name="status_disconnected">Desconectado</string>
@@ -41,6 +41,7 @@
     <string name="no_parallels_yet">Aún no hay grados ni paralelos.</string>
     <string name="grade_in_use">Este grado está asignado a un laboratorio.</string>
     <string name="parallel_in_use">Este paralelo está asignado a un laboratorio.</string>
+    <string name="manage_admin_title">Administrar</string>
     <string name="manage_teachers">Docentes</string>
     <string name="manage_teachers_title">Administrar docentes</string>
     <string name="add_teacher">Agregar docente</string>
@@ -56,6 +57,8 @@
     <string name="delete_subject">Eliminar materia</string>
     <string name="subject_in_use">Esta materia está asignada a un laboratorio.</string>
     <string name="no_subjects_yet">Aún no hay materias.</string>
+    <string name="delete_lab_title">¿Eliminar aula?</string>
+    <string name="delete_lab_message">Se quitará el laboratorio y su sensor. También se quitarán sus asignaciones de paralelo y docente.</string>
     <string name="delete_media_title">¿Eliminar multimedia?</string>
     <string name="delete_media_message">Se quitará el archivo de la TV.</string>
     <string name="error_label">Error</string>

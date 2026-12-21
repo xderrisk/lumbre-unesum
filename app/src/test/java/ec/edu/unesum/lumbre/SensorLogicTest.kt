@@ -17,6 +17,9 @@ import ec.edu.unesum.lumbre.model.sortSubjects
 import ec.edu.unesum.lumbre.model.sortTeachers
 import ec.edu.unesum.lumbre.model.activeAssignments
 import ec.edu.unesum.lumbre.model.buildSensors
+import ec.edu.unesum.lumbre.model.cursorAfterDigits
+import ec.edu.unesum.lumbre.model.formatMacInput
+import ec.edu.unesum.lumbre.model.isValidMac
 import ec.edu.unesum.lumbre.model.isGradeInUse
 import ec.edu.unesum.lumbre.model.isParallelInUse
 import ec.edu.unesum.lumbre.model.slugify
@@ -32,6 +35,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SensorLogicTest {
+
+    @Test
+    fun formatMacInput_formatsAndValidates() {
+        assertEquals("48:AF:F3:6A:8D:CC", formatMacInput("48aff36a8dcc"))
+        assertEquals("48:AF", formatMacInput("48af"))
+        assertEquals("AB:A1", formatMacInput("Laboratorio 1"))
+        assertEquals("", formatMacInput("xyz"))
+        assertTrue(isValidMac("48:AF:F3:6A:8D:CC"))
+        assertTrue(!isValidMac("48:AF"))
+        assertTrue(!isValidMac("48aff36a8dcc"))
+        assertTrue(!isValidMac(""))
+    }
+
+    @Test
+    fun cursorAfterDigits_mapsPastColons() {
+        assertEquals(0, cursorAfterDigits("12:34:56", 0))
+        assertEquals(2, cursorAfterDigits("12:34:56", 2))
+        assertEquals(4, cursorAfterDigits("12:34:56", 3))
+        assertEquals(8, cursorAfterDigits("12:34:56", 6))
+    }
+
+    @Test
+    fun typingSequence_keepsDigitOrderThroughFormatting() {
+        // Simulate the dialog's onValueChange: insert each typed digit at the
+        // cursor, reformat, then remap the cursor by hex-digit count.
+        var text = ""
+        var cursor = 0
+        for (ch in "1234567890AB") {
+            val raw = text.substring(0, cursor) + ch + text.substring(cursor)
+            val digitsBefore = raw.take(cursor + 1).count { it in '0'..'9' || it in 'A'..'F' }
+            text = formatMacInput(raw)
+            cursor = cursorAfterDigits(text, digitsBefore)
+        }
+        assertEquals("12:34:56:78:90:AB", text)
+        assertTrue(isValidMac(text))
+    }
 
     @Test
     fun normalizeMac_stripsPrefixAndRegroups() {

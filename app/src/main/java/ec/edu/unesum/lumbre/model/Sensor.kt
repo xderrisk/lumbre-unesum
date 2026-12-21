@@ -151,6 +151,35 @@ fun normalizeMac(value: String): String {
 }
 
 /**
+ * Live input formatting for the MAC field: keep hex digits only (uppercase,
+ * max 12) and insert `:` every two digits, so typing `48aff36a8dcc` becomes
+ * `48:AF:F3:6A:8D:CC` as you type.
+ */
+fun formatMacInput(raw: String): String {
+    val hex = raw.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(12)
+    return hex.chunked(2).joinToString(":")
+}
+
+/** True only for a complete MAC in colon format (6 uppercase hex pairs). */
+fun isValidMac(value: String): Boolean =
+    value.matches(Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}"))
+
+/**
+ * Cursor index in a formatted MAC that sits right after the [digitCount]-th
+ * hex digit (skipping colons). Recomputing the selection this way after
+ * auto-formatting keeps typed digits in order instead of stranding the
+ * cursor before an inserted colon.
+ */
+fun cursorAfterDigits(formatted: String, digitCount: Int): Int {
+    var seen = 0
+    for ((index, ch) in formatted.withIndex()) {
+        if (seen == digitCount) return index
+        if (ch in '0'..'9' || ch in 'A'..'F') seen++
+    }
+    return formatted.length
+}
+
+/**
  * Reference time for status derivation. While the phone itself is offline,
  * statuses freeze at the last data arrival instead of flipping every
  * sensor to disconnected just because the phone was asleep.

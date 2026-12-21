@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image as ImageIcon
@@ -85,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -105,6 +107,11 @@ import ec.edu.unesum.lumbre.data.ParalelosRepository
 import ec.edu.unesum.lumbre.data.SensorRepository
 import ec.edu.unesum.lumbre.model.Sensor
 import ec.edu.unesum.lumbre.model.SensorAssignment
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import ec.edu.unesum.lumbre.model.cursorAfterDigits
+import ec.edu.unesum.lumbre.model.formatMacInput
+import ec.edu.unesum.lumbre.model.isValidMac
 import ec.edu.unesum.lumbre.model.SensorStatus
 import ec.edu.unesum.lumbre.model.TeacherAssignment
 import ec.edu.unesum.lumbre.model.isGradeInUse
@@ -177,18 +184,34 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     var showMedia by remember { mutableStateOf(false) }
     var showParallels by remember { mutableStateOf(false) }
     var showTeachers by remember { mutableStateOf(false) }
+    var showAdminHome by remember { mutableStateOf(false) }
     var pendingAssignSensor by remember { mutableStateOf<Sensor?>(null) }
     var pendingTeacherSensor by remember { mutableStateOf<Sensor?>(null) }
+    var pendingDeleteSensor by remember { mutableStateOf<Sensor?>(null) }
     // System back from Media/Parallels returns to the classroom grid instead of exiting.
-    BackHandler(enabled = showMedia && state.isAdmin) { showMedia = false }
-    BackHandler(enabled = showParallels && state.isAdmin) { showParallels = false }
-    BackHandler(enabled = showTeachers && state.isAdmin) { showTeachers = false }
-    var showLogoutPrompt by remember { mutableStateOf(false) }
-    // System back on the main screen while logged in as admin asks first.
-    // Excludes Parallels too: its own handler above must win there, otherwise
-    // this later-registered handler swallows back and shows nothing (the
-    // prompt dialog is not composed while Parallels is on screen).
-    BackHandler(enabled = state.isAdmin && !showMedia && !showParallels && !showTeachers) { showLogoutPrompt = true }
+    BackHandler(enabled = showMedia && state.isAdmin) {
+        showMedia = false
+        showAdminHome = true
+    }
+    BackHandler(enabled = showParallels && state.isAdmin) {
+        showParallels = false
+        showAdminHome = true
+    }
+    BackHandler(enabled = showTeachers && state.isAdmin) {
+        showTeachers = false
+        showAdminHome = true
+    }
+    // System back from the classrooms grid (admin) returns to admin home;
+    // back on admin home itself exits the app (session persists).
+    BackHandler(enabled = state.isAdmin && !showMedia && !showParallels && !showTeachers && !showAdminHome) {
+        showAdminHome = true
+    }
+    // Admin home is the landing screen whenever an admin session is active
+    // (fresh login or restored on cold start); leaving to the classrooms is
+    // explicit and does not retrigger this while the session stays admin.
+    LaunchedEffect(state.isAdmin) {
+        showAdminHome = state.isAdmin
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val connectionFailedText = stringResource(R.string.connection_failed)
     val errorLabel = stringResource(R.string.error_label)
@@ -211,16 +234,50 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         }
     }
 
+    // Hoisted above the admin sub-screen branches: reachable from the admin
+    // home shortcut even though that branch returns before the Scaffold.
+    if (showAddDevice) {
+        AddDeviceDialog(
+            onDismiss = { showAddDevice = false },
+            onAdd = { mac, name, onResult ->
+                viewModel.addDevice(mac, name) { error ->
+                    onResult(error)
+                    if (error == null) showAddDevice = false
+                }
+            },
+        )
+    }
+
     if (showMedia && state.isAdmin) {
-        MediaManagerScreen(onBack = { showMedia = false })
+        MediaManagerScreen(onBack = {
+            showMedia = false
+            showAdminHome = true
+        })
         return
     }
     if (showParallels && state.isAdmin) {
-        ParallelsManagerScreen(onBack = { showParallels = false })
+        ParallelsManagerScreen(onBack = {
+            showParallels = false
+            showAdminHome = true
+        })
         return
     }
     if (showTeachers && state.isAdmin) {
-        TeachersManagerScreen(onBack = { showTeachers = false })
+        TeachersManagerScreen(onBack = {
+            showTeachers = false
+            showAdminHome = true
+        })
+        return
+    }
+    if (showAdminHome && state.isAdmin) {
+        AdminHomeScreen(
+            email = state.email,
+            onOpenMedia = { showMedia = true },
+            onOpenParallels = { showParallels = true },
+            onOpenTeachers = { showTeachers = true },
+            onOpenClassrooms = { showAdminHome = false },
+            onLogout = { viewModel.logout() },
+        )
         return
     }
 
@@ -229,23 +286,20 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.classroom_status_title)) },
+                title = {
+                    Text(
+                        stringResource(
+                            if (state.isAdmin) R.string.manage_classrooms_title
+                            else R.string.classroom_status_title,
+                        ),
+                    )
+                },
                 actions = {
+                    // Admin management lives on the admin home; the grid top
+                    // bar keeps only Add device (admin) / login (visitors).
                     if (state.isAdmin) {
-                        IconButton(onClick = { showMedia = true }) {
-                            Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.manage_media))
-                        }
-                        IconButton(onClick = { showParallels = true }) {
-                            Icon(Icons.Filled.School, contentDescription = stringResource(R.string.manage_parallels))
-                        }
-                        IconButton(onClick = { showTeachers = true }) {
-                            Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.manage_teachers))
-                        }
                         IconButton(onClick = { showAddDevice = true }) {
                             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
-                        }
-                        IconButton(onClick = { viewModel.logout() }) {
-                            Icon(Icons.Filled.Logout, contentDescription = stringResource(R.string.logout))
                         }
                     } else {
                         IconButton(onClick = { showLogin = true }) {
@@ -286,7 +340,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                         SensorCard(
                             sensor = sensor,
                             showDelete = state.isAdmin,
-                            onDelete = { viewModel.deleteDevice(sensor) },
+                            onDelete = { pendingDeleteSensor = sensor },
                             onAssign = { pendingAssignSensor = sensor },
                             onAssignTeacher = { pendingTeacherSensor = sensor },
                         )
@@ -297,30 +351,31 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         }
     }
 
-    if (showLogoutPrompt) {
+    pendingDeleteSensor?.let { sensor ->
         AlertDialog(
-            onDismissRequest = { showLogoutPrompt = false },
-            title = { Text(stringResource(R.string.logout_confirm_title)) },
-            text = { Text(stringResource(R.string.logout_confirm_message)) },
+            onDismissRequest = { pendingDeleteSensor = null },
+            title = { Text(stringResource(R.string.delete_lab_title)) },
+            text = { Text("${sensor.name}\n${stringResource(R.string.delete_lab_message)}") },
             confirmButton = {
                 TextButton(
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
                     onClick = {
-                        showLogoutPrompt = false
-                        showMedia = false
-                        viewModel.logout()
+                        pendingDeleteSensor = null
+                        viewModel.deleteDevice(sensor)
                     },
                 ) {
-                    Text(stringResource(R.string.logout))
+                    Text(stringResource(R.string.delete_device))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutPrompt = false }) {
+                TextButton(onClick = { pendingDeleteSensor = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
         )
     }
-
     pendingAssignSensor?.let { sensor ->
         AssignParaleloDialog(sensor = sensor, onDismiss = { pendingAssignSensor = null })
     }
@@ -335,17 +390,6 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                 viewModel.login(email, password, onResult)
             },
             onSuccess = { showLogin = false },
-        )
-    }
-    if (showAddDevice) {
-        AddDeviceDialog(
-            onDismiss = { showAddDevice = false },
-            onAdd = { mac, name, onResult ->
-                viewModel.addDevice(mac, name) { error ->
-                    onResult(error)
-                    if (error == null) showAddDevice = false
-                }
-            },
         )
     }
 }
@@ -486,7 +530,7 @@ fun AddDeviceDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String, (String?) -> Unit) -> Unit,
 ) {
-    var mac by remember { mutableStateOf("") }
+    var mac by remember { mutableStateOf(TextFieldValue("")) }
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -498,28 +542,42 @@ fun AddDeviceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = mac,
-                    onValueChange = { mac = it },
-                    label = { Text(stringResource(R.string.device_mac_label)) },
-                    placeholder = { Text("AA:BB:CC:DD:EE:FF") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    singleLine = true,
-                )
-                OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.device_name_label)) },
                     singleLine = true,
                 )
+                OutlinedTextField(
+                    value = mac,
+                    onValueChange = { newValue ->
+                        // Reformat, then restore the cursor after the same
+                        // number of hex digits so inserted colons never
+                        // strand it mid-pair and scramble typed digits.
+                        val formatted = formatMacInput(newValue.text)
+                        val digitsBefore = newValue.text.take(newValue.selection.start)
+                            .count { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
+                        mac = TextFieldValue(formatted, TextRange(cursorAfterDigits(formatted, digitsBefore)))
+                    },
+                    label = { Text(stringResource(R.string.device_mac_label)) },
+                    placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    singleLine = true,
+                )
+                if (mac.text.isNotEmpty() && !isValidMac(mac.text)) {
+                    Text(
+                        text = stringResource(R.string.invalid_mac),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 error?.let { Text(it) }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = !busy,
+                enabled = !busy && name.isNotBlank() && isValidMac(mac.text),
                 onClick = {
                     busy = true
-                    onAdd(mac, name) { errorMessage ->
+                    onAdd(mac.text, name) { errorMessage ->
                         busy = false
                         error = errorMessage?.let { "$errorLabel: $it" }
                     }
@@ -1490,6 +1548,64 @@ fun AssignTeacherDialog(sensor: Sensor, onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+@Composable
+private fun AdminShortcutRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(icon, contentDescription = null)
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** Main landing screen for admins: shortcuts to every admin section. */
+@Composable
+fun AdminHomeScreen(
+    email: String?,
+    onOpenMedia: () -> Unit,
+    onOpenParallels: () -> Unit,
+    onOpenTeachers: () -> Unit,
+    onOpenClassrooms: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.manage_admin_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            AdminShortcutRow(Icons.Filled.PhotoLibrary, stringResource(R.string.manage_media_title), onOpenMedia)
+            AdminShortcutRow(Icons.Filled.School, stringResource(R.string.manage_parallels_title), onOpenParallels)
+            AdminShortcutRow(Icons.Filled.Person, stringResource(R.string.manage_teachers_title), onOpenTeachers)
+            AdminShortcutRow(Icons.Filled.GridView, stringResource(R.string.manage_classrooms_title), onOpenClassrooms)
+            Spacer(Modifier.weight(1f))
+            email?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Logout, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.logout))
+            }
+        }
+    }
 }
 
 @Preview(showBackground = true)

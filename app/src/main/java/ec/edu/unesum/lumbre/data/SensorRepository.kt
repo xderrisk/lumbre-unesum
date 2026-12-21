@@ -126,6 +126,8 @@ class SensorRepository(
 
     fun signOut() = auth.signOut()
 
+    fun currentUserEmail(): String? = auth.currentUser?.email
+
     suspend fun linkDevice(deviceId: String, name: String) {
         post(
             "/linkDevice",

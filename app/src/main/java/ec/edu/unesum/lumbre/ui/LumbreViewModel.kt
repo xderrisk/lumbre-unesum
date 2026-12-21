@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 data class UiState(
     val sensors: List<Sensor> = emptyList(),
     val isAdmin: Boolean = false,
+    val email: String? = null,
     val isLoading: Boolean = true,
     val isConnected: Boolean = true,
     val connectionFailed: Boolean = false,
@@ -83,7 +84,9 @@ class LumbreViewModel(
         viewModelScope.launch {
             try {
                 val isAdmin = repository.isCurrentUserAdmin()
-                _state.update { it.copy(isAdmin = isAdmin) }
+                _state.update {
+                    it.copy(isAdmin = isAdmin, email = if (isAdmin) repository.currentUserEmail() else null)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -101,7 +104,7 @@ class LumbreViewModel(
         viewModelScope.launch {
             try {
                 if (repository.signInAdmin(email, password)) {
-                    _state.update { it.copy(isAdmin = true) }
+                    _state.update { it.copy(isAdmin = true, email = email) }
                     onResult(LoginResult.SUCCESS, null)
                 } else {
                     onResult(LoginResult.NOT_ADMIN, null)
@@ -116,7 +119,7 @@ class LumbreViewModel(
 
     fun logout() {
         repository.signOut()
-        _state.update { it.copy(isAdmin = false) }
+        _state.update { it.copy(isAdmin = false, email = null) }
     }
 
     fun addDevice(deviceId: String, name: String, onResult: (String?) -> Unit) {
