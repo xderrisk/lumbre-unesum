@@ -18,12 +18,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.filled.Image as ImageIcon
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
@@ -58,6 +62,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -93,8 +98,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ec.edu.unesum.lumbre.data.MediaEntry
 import ec.edu.unesum.lumbre.data.MediaRepository
+import ec.edu.unesum.lumbre.data.ParalelosRepository
 import ec.edu.unesum.lumbre.model.Sensor
+import ec.edu.unesum.lumbre.model.SensorAssignment
 import ec.edu.unesum.lumbre.model.SensorStatus
+import ec.edu.unesum.lumbre.model.isGradeInUse
+import ec.edu.unesum.lumbre.model.isParallelInUse
 import ec.edu.unesum.lumbre.ui.LoginResult
 import ec.edu.unesum.lumbre.ui.LumbreViewModel
 import ec.edu.unesum.lumbre.ui.TvScreen
@@ -102,6 +111,7 @@ import ec.edu.unesum.lumbre.data.MediaManifestEntry
 import ec.edu.unesum.lumbre.ui.theme.LumbreTheme
 import ec.edu.unesum.lumbre.ui.theme.statusCardColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 fun Context.isTvDevice(): Boolean {
@@ -158,11 +168,17 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
     var showLogin by remember { mutableStateOf(false) }
     var showAddDevice by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
-    // System back from Media returns to the classroom grid instead of exiting.
+    var showParallels by remember { mutableStateOf(false) }
+    var pendingAssignSensor by remember { mutableStateOf<Sensor?>(null) }
+    // System back from Media/Parallels returns to the classroom grid instead of exiting.
     BackHandler(enabled = showMedia && state.isAdmin) { showMedia = false }
+    BackHandler(enabled = showParallels && state.isAdmin) { showParallels = false }
     var showLogoutPrompt by remember { mutableStateOf(false) }
     // System back on the main screen while logged in as admin asks first.
-    BackHandler(enabled = state.isAdmin && !showMedia) { showLogoutPrompt = true }
+    // Excludes Parallels too: its own handler above must win there, otherwise
+    // this later-registered handler swallows back and shows nothing (the
+    // prompt dialog is not composed while Parallels is on screen).
+    BackHandler(enabled = state.isAdmin && !showMedia && !showParallels) { showLogoutPrompt = true }
     val snackbarHostState = remember { SnackbarHostState() }
     val connectionFailedText = stringResource(R.string.connection_failed)
     val errorLabel = stringResource(R.string.error_label)
@@ -189,6 +205,10 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         MediaManagerScreen(onBack = { showMedia = false })
         return
     }
+    if (showParallels && state.isAdmin) {
+        ParallelsManagerScreen(onBack = { showParallels = false })
+        return
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -200,6 +220,9 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                     if (state.isAdmin) {
                         IconButton(onClick = { showMedia = true }) {
                             Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.manage_media))
+                        }
+                        IconButton(onClick = { showParallels = true }) {
+                            Icon(Icons.Filled.School, contentDescription = stringResource(R.string.manage_parallels))
                         }
                         IconButton(onClick = { showAddDevice = true }) {
                             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_device))
@@ -247,6 +270,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                             sensor = sensor,
                             showDelete = state.isAdmin,
                             onDelete = { viewModel.deleteDevice(sensor) },
+                            onAssign = { pendingAssignSensor = sensor },
                         )
                     }
                 }
@@ -277,6 +301,10 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
                 }
             },
         )
+    }
+
+    pendingAssignSensor?.let { sensor ->
+        AssignParaleloDialog(sensor = sensor, onDismiss = { pendingAssignSensor = null })
     }
 
     if (showLogin) {
@@ -311,7 +339,7 @@ fun sensorStatusText(status: SensorStatus): String = stringResource(
 )
 
 @Composable
-fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit) {
+fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit, onAssign: () -> Unit = {}) {
     val colors = statusCardColors(sensor.status, androidx.compose.foundation.isSystemInDarkTheme())
     val statusText = sensorStatusText(sensor.status)
     Card(
@@ -324,13 +352,23 @@ fun SensorCard(sensor: Sensor, showDelete: Boolean, onDelete: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         ) {
             Text(
-                text = "${sensor.name}: $statusText",
+                text = buildString {
+                    append(sensor.name)
+                    sensor.assignmentLabel?.let { append(" · ").append(it) }
+                    append(": ")
+                    append(statusText)
+                },
                 textAlign = TextAlign.Center,
                 style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
             )
             if (showDelete) {
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_device))
+                Row {
+                    IconButton(onClick = onAssign) {
+                        Icon(Icons.Filled.School, contentDescription = stringResource(R.string.assign_parallel))
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_device))
+                    }
                 }
             }
         }
@@ -686,6 +724,348 @@ fun MediaManagerScreen(onBack: () -> Unit) {
         }
     }
     }
+}
+
+@Composable
+private fun NameInputDialog(
+    title: String,
+    label: String,
+    onDismiss: () -> Unit,
+    onConfirm: suspend (String) -> String?,
+) {
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(label) },
+                    singleLine = true,
+                )
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && name.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        error = try {
+                            onConfirm(name.trim())
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.message
+                        }
+                        busy = false
+                        if (error == null) onDismiss()
+                    }
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+/** Admin-only catalog: grades ordered, parallels ordered inside each grade. */
+@Composable
+fun ParallelsManagerScreen(onBack: () -> Unit) {
+    val repository = remember { ParalelosRepository() }
+    val scope = rememberCoroutineScope()
+    var catalog by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.GradeGroup>>(emptyList()) }
+    var assignments by remember { mutableStateOf<Map<String, SensorAssignment>>(emptyMap()) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var showAddGrade by remember { mutableStateOf(false) }
+    var addParallelGradeId by remember { mutableStateOf<String?>(null) }
+    val gradeInUseText = stringResource(R.string.grade_in_use)
+    val parallelInUseText = stringResource(R.string.parallel_in_use)
+
+    LaunchedEffect(Unit) {
+        try {
+            coroutineScope {
+                launch { repository.observeCatalog().collect { catalog = it } }
+                repository.observeAssignments().collect { assignments = it }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
+                Text(
+                    text = stringResource(R.string.manage_parallels_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            }
+            Button(
+                onClick = { showAddGrade = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.add_grade))
+            }
+            errorText?.let { Text(it) }
+            if (catalog.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.School,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(72.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.no_parallels_yet),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(catalog, key = { it.id }) { grade ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = grade.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(onClick = { addParallelGradeId = grade.id }) {
+                                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_parallel))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (isGradeInUse(assignments, grade.id)) {
+                                                errorText = gradeInUseText
+                                            } else {
+                                                scope.launch {
+                                                    try {
+                                                        repository.deleteGrade(grade.id)
+                                                        errorText = null
+                                                    } catch (e: CancellationException) {
+                                                        throw e
+                                                    } catch (e: Exception) {
+                                                        errorText = e.message
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_grade))
+                                    }
+                                }
+                                grade.paralelos.forEach { parallel ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(parallel.name, modifier = Modifier.weight(1f))
+                                        IconButton(
+                                            onClick = {
+                                                if (isParallelInUse(assignments, grade.id, parallel.id)) {
+                                                    errorText = parallelInUseText
+                                                } else {
+                                                    scope.launch {
+                                                        try {
+                                                            repository.deleteParallel(grade.id, parallel.id)
+                                                            errorText = null
+                                                        } catch (e: CancellationException) {
+                                                            throw e
+                                                        } catch (e: Exception) {
+                                                            errorText = e.message
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_parallel))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddGrade) {
+        NameInputDialog(
+            title = stringResource(R.string.add_grade),
+            label = stringResource(R.string.grade_name_label),
+            onDismiss = { showAddGrade = false },
+            onConfirm = { name ->
+                repository.addGrade(name)
+                errorText = null
+                null
+            },
+        )
+    }
+    addParallelGradeId?.let { gradeId ->
+        NameInputDialog(
+            title = stringResource(R.string.add_parallel),
+            label = stringResource(R.string.parallel_name_label),
+            onDismiss = { addParallelGradeId = null },
+            onConfirm = { name ->
+                repository.addParallel(gradeId, name)
+                errorText = null
+                null
+            },
+        )
+    }
+}
+
+/** Admin dialog to set (or clear) the grade+parallel currently using a lab. */
+@Composable
+fun AssignParaleloDialog(sensor: Sensor, onDismiss: () -> Unit) {
+    val repository = remember { ParalelosRepository() }
+    val scope = rememberCoroutineScope()
+    var catalog by remember { mutableStateOf<List<ec.edu.unesum.lumbre.model.GradeGroup>>(emptyList()) }
+    var assignments by remember { mutableStateOf<Map<String, SensorAssignment>>(emptyMap()) }
+    var selectedGradeId by remember { mutableStateOf<String?>(null) }
+    var selectedParallelId by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            coroutineScope {
+                launch { repository.observeCatalog().collect { catalog = it } }
+                repository.observeAssignments().collect { assignments = it }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message
+        }
+    }
+
+    val current = assignments[sensor.id]
+    val selectedGrade = catalog.find { it.id == selectedGradeId }
+    val selectedParallel = selectedGrade?.paralelos?.find { it.id == selectedParallelId }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(sensor.name) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (catalog.isEmpty()) {
+                    Text(stringResource(R.string.no_parallels_yet))
+                }
+                catalog.forEach { grade ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selectedGradeId == grade.id,
+                            onClick = {
+                                selectedGradeId = grade.id
+                                selectedParallelId = null
+                            },
+                        )
+                        Text(grade.name)
+                    }
+                    if (selectedGradeId == grade.id) {
+                        grade.paralelos.forEach { parallel ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 24.dp),
+                            ) {
+                                RadioButton(
+                                    selected = selectedParallelId == parallel.id,
+                                    onClick = { selectedParallelId = parallel.id },
+                                )
+                                Text(parallel.name)
+                            }
+                        }
+                    }
+                }
+                current?.let {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    repository.clearAssignment(sensor.id)
+                                    onDismiss()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    errorText = e.message
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.clear_assignment))
+                    }
+                }
+                errorText?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selectedGrade != null && selectedParallel != null,
+                onClick = {
+                    val grade = selectedGrade ?: return@TextButton
+                    val parallel = selectedParallel ?: return@TextButton
+                    scope.launch {
+                        try {
+                            repository.setAssignment(
+                                sensor.id,
+                                SensorAssignment(grade.id, grade.name, parallel.id, parallel.name),
+                            )
+                            onDismiss()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            errorText = e.message
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Preview(showBackground = true)

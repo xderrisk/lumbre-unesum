@@ -140,6 +140,13 @@ private fun TvSensorCard(sensor: Sensor) {
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.headlineSmall,
                 )
+                sensor.assignmentLabel?.let {
+                    Text(
+                        text = it,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
                 Text(
                     text = sensorStatusText(sensor.status),
                     textAlign = TextAlign.Center,

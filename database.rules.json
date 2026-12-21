@@ -9,6 +9,14 @@
         ".write": "auth.uid === $device_id && root.child('sensors').child($device_id).exists()"
       }
     },
+    "paralelos": {
+      ".read": true,
+      ".write": "auth != null && auth.token.admin === true"
+    },
+    "assignments": {
+      ".read": true,
+      ".write": "auth != null && auth.token.admin === true"
+    },
     "media": {
       ".read": "auth != null",
       ".write": "auth != null && auth.token.admin === true"

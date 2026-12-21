@@ -25,7 +25,55 @@ data class Sensor(
     val name: String,
     val status: SensorStatus,
     val owner: String? = null,
+    /** Label of the grade+parallel currently assigned to this lab, if any. */
+    val assignmentLabel: String? = null,
 )
+
+/** One parallel (section) inside a grade, e.g. "A" in "Primero A". */
+data class ParallelGroup(
+    val id: String,
+    val name: String,
+    val orden: Int,
+)
+
+/** One grade with its parallels, e.g. "Primero" with parallels A and B. */
+data class GradeGroup(
+    val id: String,
+    val name: String,
+    val orden: Int,
+    val paralelos: List<ParallelGroup> = emptyList(),
+)
+
+/** Current grade+parallel assignment for one lab/sensor. */
+data class SensorAssignment(
+    val gradeId: String,
+    val gradeName: String,
+    val parallelId: String,
+    val parallelName: String,
+) {
+    val label: String get() = "$gradeName $parallelName"
+}
+
+/** Database-key slug for a catalog name ("Séptimo" -> "septimo", "Primero A" -> "primero-a"). */
+fun slugify(value: String): String {
+    val stripped = java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+    return stripped.replace(Regex("[^a-z0-9]+"), "-").trim('-')
+}
+
+/** Grades ordered by stored order, then name. */
+fun sortGrades(grades: List<GradeGroup>): List<GradeGroup> =
+    grades.sortedWith(compareBy<GradeGroup> { it.orden }.thenBy { it.name.lowercase() })
+
+/** Parallels ordered by stored order, then name. */
+fun sortParallels(parallels: List<ParallelGroup>): List<ParallelGroup> =
+    parallels.sortedWith(compareBy<ParallelGroup> { it.orden }.thenBy { it.name.lowercase() })
+
+fun isGradeInUse(assignments: Map<String, SensorAssignment>, gradeId: String): Boolean =
+    assignments.values.any { it.gradeId == gradeId }
+
+fun isParallelInUse(assignments: Map<String, SensorAssignment>, gradeId: String, parallelId: String): Boolean =
+    assignments.values.any { it.gradeId == gradeId && it.parallelId == parallelId }
 
 /**
  * Normalizes a MAC the way the Flet app did: strip `device_`, uppercase,
@@ -58,6 +106,7 @@ fun buildSensors(
     sensors: Map<String, SensorMeta>,
     readings: Map<String, DeviceReading>,
     nowMs: Long,
+    assignments: Map<String, SensorAssignment> = emptyMap(),
 ): List<Sensor> = sensors.entries.mapNotNull { (sensorId, meta) ->
     val deviceId = normalizeMac(meta.deviceId)
     if (meta.blocked || sensorId != "device_$deviceId") {
@@ -68,6 +117,7 @@ fun buildSensors(
             name = meta.name ?: sensorId,
             status = deriveStatus(readings[sensorId], nowMs),
             owner = meta.owner,
+            assignmentLabel = assignments[sensorId]?.label,
         )
     }
 }
