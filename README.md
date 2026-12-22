@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xderrisk/lumbre-unesum/releases/tag/v0.1.0-alpha.1">
-    <img src="https://img.shields.io/badge/Download-v0.1.0--alpha.1-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest prerelease">
+  <a href="https://github.com/xderrisk/lumbre-unesum/releases/tag/v0.1.0-alpha.2">
+    <img src="https://img.shields.io/badge/Download-v0.1.0--alpha.2-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest prerelease">
   </a>
 </p>
 
