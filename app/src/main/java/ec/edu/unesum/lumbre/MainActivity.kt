@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ec.edu.unesum.lumbre.data.BackgroundEntry
 import ec.edu.unesum.lumbre.data.MediaEntry
 import ec.edu.unesum.lumbre.data.DocentesRepository
 import ec.edu.unesum.lumbre.data.MediaRepository
@@ -165,11 +166,24 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
         LaunchedEffect(Unit) {
             mediaRepository.observeMedia().collect { mediaEntries = it }
         }
+        var backgroundUri by remember { mutableStateOf<android.net.Uri?>(null) }
         LaunchedEffect(Unit) {
             try {
                 mediaRepository.ensureAnonymousSignIn()
-                mediaRepository.observeManifest().collect { manifest ->
-                    mediaRepository.syncManifest(manifest)
+                coroutineScope {
+                    launch {
+                        mediaRepository.observeManifest().collect { manifest ->
+                            mediaRepository.syncManifest(manifest)
+                        }
+                    }
+                    launch {
+                        mediaRepository.observeBackground().collect { entry ->
+                            mediaRepository.syncBackground(entry)
+                            backgroundUri = entry
+                                ?.let { mediaRepository.localBackgroundFile(it) }
+                                ?.let { android.net.Uri.fromFile(it) }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -183,6 +197,7 @@ fun LumbreApp(viewModel: LumbreViewModel = viewModel()) {
             isLoading = state.isLoading,
             isConnected = state.isConnected,
             mediaEntries = mediaEntries,
+            backgroundUri = backgroundUri,
         )
         return
     }
@@ -774,14 +789,20 @@ private fun decodeSampledBytes(bytes: ByteArray, reqSize: Int = 256): Bitmap? {
 }
 
 @Composable
-private fun MediaThumbnail(entry: MediaManifestEntry, repository: MediaRepository) {
-    val isVideo = entry.contentType?.startsWith("video/") == true ||
-        ec.edu.unesum.lumbre.data.isVideoName(entry.name)
-    var bitmap by remember(entry.id) { mutableStateOf<Bitmap?>(null) }
+private fun MediaThumbnail(
+    id: String,
+    path: String,
+    name: String,
+    contentType: String?,
+    repository: MediaRepository,
+) {
+    val isVideo = contentType?.startsWith("video/") == true ||
+        ec.edu.unesum.lumbre.data.isVideoName(name)
+    var bitmap by remember(id) { mutableStateOf<Bitmap?>(null) }
     if (!isVideo) {
-        LaunchedEffect(entry.id) {
+        LaunchedEffect(id) {
             bitmap = try {
-                decodeSampledBytes(repository.downloadBytes(entry.path, 4_000_000L))
+                decodeSampledBytes(repository.downloadBytes(path, 4_000_000L))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -825,6 +846,8 @@ fun MediaManagerScreen() {
     val repository = remember(context) { MediaRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<MediaManifestEntry>>(emptyList()) }
+    var background by remember { mutableStateOf<BackgroundEntry?>(null) }
+    var pendingDeleteBackground by remember { mutableStateOf(false) }
     var progressText by remember { mutableStateOf<String?>(null) }
     var uploadFraction by remember { mutableFloatStateOf(-1f) }
     var pendingDelete by remember { mutableStateOf<MediaManifestEntry?>(null) }
@@ -840,8 +863,17 @@ fun MediaManagerScreen() {
             errorText = e.message
         }
     }
+    LaunchedEffect(Unit) {
+        try {
+            repository.observeBackground().collect { background = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message
+        }
+    }
 
-    suspend fun uploadOne(uri: android.net.Uri) {
+    suspend fun uploadOne(uri: android.net.Uri, asBackground: Boolean = false) {
         var name = uri.lastPathSegment ?: "media"
         var size = 0L
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -853,9 +885,15 @@ fun MediaManagerScreen() {
         progressText = name
         uploadFraction = 0f
         try {
-            repository.uploadMedia(uri, name, size, context.contentResolver.getType(uri)) { transferred, total ->
+            val onProgress: (Long, Long) -> Unit = { transferred, total ->
                 uploadFraction = if (total > 0) transferred.toFloat() / total else -1f
                 progressText = if (total > 0) "$name (${transferred * 100 / total}%)" else name
+            }
+            val type = context.contentResolver.getType(uri)
+            if (asBackground) {
+                repository.uploadBackground(uri, name, size, type, onProgress)
+            } else {
+                repository.uploadMedia(uri, name, size, type, onProgress)
             }
             errorText = null
         } catch (e: CancellationException) {
@@ -876,6 +914,12 @@ fun MediaManagerScreen() {
         }
     }
 
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch { uploadOne(uri, asBackground = true) }
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
@@ -889,6 +933,71 @@ fun MediaManagerScreen() {
             text = stringResource(R.string.manage_media_title),
             style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
         )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.tv_background_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val bg = background
+                if (bg == null) {
+                    Text(
+                        text = stringResource(R.string.no_background_set),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MediaThumbnail(
+                            id = bg.path,
+                            path = bg.path,
+                            name = bg.name,
+                            contentType = bg.contentType,
+                            repository = repository,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(bg.name, maxLines = 2)
+                            val typeLabel = bg.contentType?.substringAfter('/')
+                                ?: bg.name.substringAfterLast('.', "").uppercase()
+                            Text(
+                                text = "${formatSize(bg.size)} • $typeLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.background_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { backgroundPicker.launch(arrayOf("image/*")) },
+                        enabled = progressText == null,
+                    ) {
+                        Icon(Icons.Filled.Upload, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.upload_background))
+                    }
+                    if (bg != null) {
+                        TextButton(
+                            onClick = { pendingDeleteBackground = true },
+                            enabled = progressText == null,
+                        ) {
+                            Text(stringResource(R.string.remove_background))
+                        }
+                    }
+                }
+            }
+        }
         Button(
             onClick = { picker.launch(arrayOf("image/*", "video/*")) },
             enabled = progressText == null,
@@ -942,7 +1051,13 @@ fun MediaManagerScreen() {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        MediaThumbnail(entry, repository)
+                        MediaThumbnail(
+                            id = entry.id,
+                            path = entry.path,
+                            name = entry.name,
+                            contentType = entry.contentType,
+                            repository = repository,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(entry.name, maxLines = 2)
                             val typeLabel = entry.contentType?.substringAfter('/')
@@ -992,6 +1107,43 @@ fun MediaManagerScreen() {
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingDelete = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+        if (pendingDeleteBackground) {
+            val bg = background
+            AlertDialog(
+                onDismissRequest = { pendingDeleteBackground = false },
+                title = { Text(stringResource(R.string.remove_background)) },
+                text = { Text(stringResource(R.string.delete_background_message)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingDeleteBackground = false
+                            if (bg != null) {
+                                scope.launch {
+                                    progressText = bg.name
+                                    try {
+                                        repository.deleteBackground(bg)
+                                        errorText = null
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        errorText = "$errorLabel: ${e.message ?: ""}"
+                                    } finally {
+                                        progressText = null
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.delete_device))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteBackground = false }) {
                         Text(stringResource(R.string.cancel))
                     }
                 },

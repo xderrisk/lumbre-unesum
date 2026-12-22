@@ -29,6 +29,10 @@
       ".read": "auth != null",
       ".write": "auth != null && auth.token.admin === true"
     },
+    "background": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.admin === true"
+    },
     "user_devices": {
       "$user_uid": {
         ".read": "auth.uid === $user_uid",

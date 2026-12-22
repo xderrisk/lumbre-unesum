@@ -40,6 +40,14 @@ data class MediaManifestEntry(
     val contentType: String?,
 )
 
+/** The single TV background image in RTDB `background` (written by an admin on the phone). */
+data class BackgroundEntry(
+    val name: String,
+    val path: String,
+    val size: Long,
+    val contentType: String?,
+)
+
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
 private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "mov", "avi", "3gp")
 
@@ -61,6 +69,19 @@ class MediaRepository(private val context: Context) {
         val dir = context.getExternalFilesDir("media") ?: File(context.filesDir, "media")
         if (!dir.exists()) dir.mkdirs()
         return dir
+    }
+
+    /** Separate from [mediaDir] so the background never enters the carousel or its cleanup. */
+    fun backgroundDir(): File {
+        val dir = context.getExternalFilesDir("background") ?: File(context.filesDir, "background")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    private fun backgroundLocalName(entry: BackgroundEntry): String {
+        val ext = entry.name.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }
+        val id = entry.path.substringAfterLast('/')
+        return if (ext.isEmpty()) id else "$id.$ext"
     }
 
     private fun localNameFor(entry: MediaManifestEntry): String {
@@ -171,20 +192,83 @@ class MediaRepository(private val context: Context) {
         }
     }
 
+    /** Realtime RTDB `background` node (requires authentication); null when unset. */
+    fun observeBackground(): Flow<BackgroundEntry?> = callbackFlow {
+        val ref = database.getReference("background")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                @Suppress("UNCHECKED_CAST")
+                val value = snapshot.value as? Map<String, Any?>
+                val path = value?.get("path") as? String
+                trySend(
+                    if (value == null || path == null) {
+                        null
+                    } else {
+                        BackgroundEntry(
+                            name = value["name"] as? String ?: path.substringAfterLast('/'),
+                            path = path,
+                            size = (value["size"] as? Number)?.toLong() ?: 0L,
+                            contentType = value["contentType"] as? String,
+                        )
+                    },
+                )
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                // Same transient auth-race tolerance as the media manifest.
+                if (error.code != DatabaseError.PERMISSION_DENIED) {
+                    close(error.toException())
+                }
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    /**
+     * Downloads the background image into [backgroundDir] (deleting any stale
+     * local fondo) or clears the local copy when [entry] is null, so the TV
+     * keeps showing the last downloaded fondo fully offline.
+     */
+    suspend fun syncBackground(entry: BackgroundEntry?) {
+        withContext(Dispatchers.IO) {
+            val dir = backgroundDir()
+            if (entry == null) {
+                dir.listFiles()?.forEach { file -> if (file.isFile && !file.name.startsWith(".")) file.delete() }
+                return@withContext
+            }
+            val target = File(dir, backgroundLocalName(entry))
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && !file.name.startsWith(".") && file.name != target.name) file.delete()
+            }
+            if (target.exists() && target.length() > 0) return@withContext
+            val temp = File(dir, ".dl-${target.name}")
+            try {
+                storage.reference.child(entry.path).getFile(temp).await()
+                temp.renameTo(target)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                temp.delete()
+            }
+        }
+    }
+
+    /** Local background file synced for [entry], or null when not downloaded yet. */
+    fun localBackgroundFile(entry: BackgroundEntry): File? =
+        File(backgroundDir(), backgroundLocalName(entry)).takeIf { it.exists() && it.length() > 0 }
+
     /** Downloads a (small) Storage object, e.g. an image for a list thumbnail. */
     suspend fun downloadBytes(path: String, maxBytes: Long): ByteArray =
         storage.reference.child(path).getBytes(maxBytes).await()
 
-    /** Uploads [uri] to Storage and registers it in the manifest. */
-    suspend fun uploadMedia(
+    /** Uploads [uri] to Storage at [path], cleaning up the object on failure. */
+    private suspend fun uploadToStorage(
+        path: String,
         uri: Uri,
-        displayName: String,
-        size: Long,
         contentType: String?,
         onProgress: (transferred: Long, total: Long) -> Unit,
     ) {
-        val id = UUID.randomUUID().toString()
-        val path = "media/$id"
         val metadata = StorageMetadata.Builder().apply {
             if (contentType != null) setContentType(contentType)
         }.build()
@@ -203,6 +287,19 @@ class MediaRepository(private val context: Context) {
             runCatching { storage.reference.child(path).delete().await() }
             throw e
         }
+    }
+
+    /** Uploads [uri] to Storage and registers it in the manifest. */
+    suspend fun uploadMedia(
+        uri: Uri,
+        displayName: String,
+        size: Long,
+        contentType: String?,
+        onProgress: (transferred: Long, total: Long) -> Unit,
+    ) {
+        val id = UUID.randomUUID().toString()
+        val path = "media/$id"
+        uploadToStorage(path, uri, contentType, onProgress)
         val entry = mapOf(
             "name" to displayName,
             "path" to path,
@@ -216,5 +313,45 @@ class MediaRepository(private val context: Context) {
     suspend fun deleteMedia(entry: MediaManifestEntry) {
         storage.reference.child(entry.path).delete().await()
         database.getReference("media").child(entry.id).removeValue().await()
+    }
+
+    /**
+     * Uploads [uri] as the single TV background, replacing any previous one
+     * (its Storage object is deleted best-effort after the new node lands).
+     */
+    suspend fun uploadBackground(
+        uri: Uri,
+        displayName: String,
+        size: Long,
+        contentType: String?,
+        onProgress: (transferred: Long, total: Long) -> Unit,
+    ) {
+        val ref = database.getReference("background")
+        val oldPath = ref.get().await().child("path").getValue(String::class.java)
+        val path = "background/${UUID.randomUUID()}"
+        uploadToStorage(path, uri, contentType, onProgress)
+        val entry = mapOf(
+            "name" to displayName,
+            "path" to path,
+            "size" to size,
+            "contentType" to contentType,
+        )
+        try {
+            ref.setValue(entry).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { storage.reference.child(path).delete().await() }
+            throw e
+        }
+        if (oldPath != null && oldPath != path) {
+            runCatching { storage.reference.child(oldPath).delete().await() }
+        }
+    }
+
+    /** Deletes the background Storage object and its RTDB node. */
+    suspend fun deleteBackground(entry: BackgroundEntry) {
+        storage.reference.child(entry.path).delete().await()
+        database.getReference("background").removeValue().await()
     }
 }

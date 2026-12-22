@@ -65,5 +65,11 @@
     <string name="delete_media_message">Se quitará el archivo de la TV.</string>
     <string name="error_label">Error</string>
     <string name="edit_classroom">Editar aula</string>
+    <string name="tv_background_title">Fondo de TV</string>
+    <string name="upload_background">Subir fondo</string>
+    <string name="remove_background">Quitar fondo</string>
+    <string name="no_background_set">Sin fondo configurado</string>
+    <string name="background_hint">Una imagen 16:9 se ve mejor.</string>
+    <string name="delete_background_message">La TV volverá al fondo por defecto.</string>
     <string name="classroom_name_label">Nombre del aula</string>
 </resources>

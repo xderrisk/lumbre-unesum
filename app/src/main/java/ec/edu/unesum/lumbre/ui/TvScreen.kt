@@ -75,6 +75,7 @@ fun TvScreen(
     isLoading: Boolean,
     isConnected: Boolean,
     mediaEntries: List<MediaEntry>,
+    backgroundUri: Uri? = null,
     modifier: Modifier = Modifier,
 ) {
     if (isLoading) {
@@ -83,8 +84,23 @@ fun TvScreen(
         }
         return
     }
+  Box(modifier = modifier.fillMaxSize()) {
+    if (backgroundUri != null) {
+        val bitmap = rememberImageBitmap(backgroundUri)
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Dark veil so photos never fight the foreground; the title sits in
+        // a light pill below, so legibility does not depend on the image.
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+    }
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .padding(48.dp),
         horizontalArrangement = Arrangement.spacedBy(48.dp),
@@ -98,17 +114,38 @@ fun TvScreen(
             MediaCarousel(mediaEntries)
         }
         Column(modifier = Modifier.weight(1.35f).fillMaxHeight()) {
-            Text(
-                text = stringResource(R.string.classroom_status_title),
-                style = MaterialTheme.typography.displaySmall,
-            )
-            if (!isConnected) {
-                Text(
-                    text = stringResource(R.string.waiting_connection),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+            val titleBlock: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.classroom_status_title),
+                        style = MaterialTheme.typography.displaySmall,
+                    )
+                    if (!isConnected) {
+                        Text(
+                            text = stringResource(R.string.waiting_connection),
+                            style = if (backgroundUri != null) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = if (backgroundUri != null) 0.dp else 12.dp),
+                        )
+                    }
+                }
+            }
+            if (backgroundUri != null) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp)) {
+                        titleBlock()
+                    }
+                }
+            } else {
+                titleBlock()
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -124,6 +161,7 @@ fun TvScreen(
             }
         }
     }
+  }
 }
 
 @Composable
